@@ -1,0 +1,37 @@
+# Virtual environments & local caches (kept on F: drive)
+.venv/
+.cache/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Training outputs, checkpoints, logs, and recordings
+runs/
+checkpoints/
+logs/
+recordings/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.tfevents*
+wandb/
+
+# Internal notes, logs and raw screenshots
+docs/
+calibration_frames/
+
+# Decompiled Steam UCN event sheets (game content, never commit) + dumper build outputs
+decomp/
+unlocked/
+tools/ucn_decomp/bin/
+tools/ucn_decomp/obj/
+
+# Temporary files
+*.tmp
+_tmp_*
+.DS_Store
+Thumbs.db

@@ -1,0 +1,161 @@
+"""What the eyes make of the picture (perception/live.py), for training: a few frames late, with gaps, sometimes wrong.
+
+Like hearing.py, for what can only be seen. The table comes from the eyes' own errors on recorded nights they were not trained on
+(tools/probes/eye_errors.py). Only the actor gets this; the critic keeps the truth.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Dict, Optional
+
+import torch
+
+from ucnrl.sim.constants import (
+    HELPY_FROM,
+    MACT_CLICK_GUITAR,
+    MACT_COLLECT_COINS,
+    NIGHT_FRAMES,
+    SCROLL_MAX,
+    NUM_ACTION_HEADS,
+    OFF_CLICK_BONNET,
+    OFF_CLICK_HELPY,
+    OFF_CLICK_PARROT,
+    OFF_DISMISS_EL_CHIP,
+    OFF_MUTE_PHONE,
+    OFF_OMC_CATCH,
+    OFF_PAY_ROCKSTAR_FREDDY,
+    OFF_SHOCK_SCRAP_BABY,
+    OFF_TYPE_LOL,
+)
+
+COINS, FIGURINE, PBB, NBB, DARK = 14, 59, 83, 87, 106
+CLICK_HEADS = 8  # from this one on (office, monitor) an action is a click or a key press, before it a switch position
+
+
+def hidden(slots: torch.Tensor, obs: torch.Tensor) -> torch.Tensor:
+    """[n, slots] what can't be made out although the simulator shows it: Foxy's figurine in RXQ's darkness."""
+    return (obs[:, DARK] > 0.5).unsqueeze(1) & (slots == FIGURINE)
+
+
+TABLE = Path(__file__).with_name("eye_errors.json")
+# What can be clicked only if it is seen: observation slot -> action logit (office head from 20, monitor head from 33)
+_LOL, _BONNET, _PARROT, _HELPY = 20 + OFF_TYPE_LOL, 20 + OFF_CLICK_BONNET, 20 + OFF_CLICK_PARROT, 20 + OFF_CLICK_HELPY
+CLICKS: Dict[int, int] = {88: 20 + OFF_OMC_CATCH, 89: 20 + OFF_CLICK_HELPY, 90: 20 + OFF_PAY_ROCKSTAR_FREDDY, 96: 20 + OFF_DISMISS_EL_CHIP,
+                          99: 20 + OFF_SHOCK_SCRAP_BABY, 101: 20 + OFF_MUTE_PHONE, 110: _LOL,
+                          121: 33 + MACT_COLLECT_COINS, 122: 33 + MACT_CLICK_GUITAR}
+
+
+class SeeingModel:
+    """``table``: slot -> [delay from, to (frames), share of sights not noticed at first, chance per frame to lose sight, mean gap (frames), false
+    alarms per frame, their mean length (frames), their value]."""
+
+    # Frames from the game's state to the eyes' answer, on top of the table. The game shows its pictures one frame late, but four in the
+    # first seconds of a night and on some whole nights (live sessions 26-33, 2026-12-24).
+    LATE, SLOW = 4.0, 7.5
+    SLOW_NIGHTS, SLOW_START = 0.3, 420
+    # The game steps twice in a row while it draws, most of all with the screen up in a night's first seconds: the player gets no say in
+    # the second step (share of steps, live sessions 28-33)
+    STUTTER, STUTTER_START, START = 0.02, 0.23, 480
+    RETRY = 15.0  # who isn't noticed at first is noticed later, after so many more frames on average (Nightmare BB, 100 recorded sights)
+
+    # Live, with the mask off, 3 of 28 toys were seen more than 50 frames after they had come into sight (57, 99 and 166; AI 1 to 40, 2026-12-28). That is too few for a
+    # shape: one visit in ten, evenly between 50 and 170 frames, the same for both
+    TOYS, TOYS_LATE, TOYS_TAIL = (61, 63), 0.1, (50.0, 170.0)
+
+    FADE_IN = 125  # frames until the night's picture is bright enough for the numbers, and frames of Phantom BB's scare over them
+    SCARED = 50
+
+    def __init__(self, n: int, device, table: Optional[Dict[int, list]] = None, rough: bool = False) -> None:
+        dev = torch.device(device)
+        table = table or {int(k): v for k, v in json.loads(TABLE.read_text(encoding="utf-8"))["slots"].items()}
+        self.slots = torch.tensor(list(table), device=dev)
+        cols = torch.tensor([[float(q) for q in v] for v in table.values()], device=dev).T
+        self.lo, self.hi, self.p_miss, self.p_gap, self.gap_len, self.p_false, self.false_len, self.value = cols
+        self.toys = torch.tensor([int(k) in self.TOYS for k in table], device=dev)
+        if rough:  # (SimConfig.stir)
+            self.p_false, self.false_len = self.p_false.clamp(min=2e-4), self.false_len.clamp(min=6.0)
+        self.scare_col = list(table).index(PBB) if PBB in table else -1
+        known = [(list(table).index(s), a) for s, a in CLICKS.items() if s in table]
+        self.click_col = torch.tensor([c for c, _ in known], device=dev, dtype=torch.long)
+        self.click_act = torch.tensor([a for _, a in known], device=dev, dtype=torch.long)
+        z = lambda dt=torch.float32: torch.zeros((n, len(table)), dtype=dt, device=dev)  # noqa: E731
+        self.age, self.delay, self.missed, self.gap, self.wrong = z(), z(), z(torch.bool), z(), z()
+        self.shown = z()
+        self.coins, self.coins_t = torch.zeros(n, device=dev), torch.zeros(n, device=dev)  # the coin count as last read; frames it has been wrong
+        self.late = torch.full((n,), self.LATE, device=dev)
+        self.skip = torch.zeros(n, dtype=torch.bool, device=dev)
+        self.held = torch.zeros((n, NUM_ACTION_HEADS), dtype=torch.int64, device=dev)
+        self.covered = torch.zeros(n, dtype=torch.bool, device=dev)
+
+    @torch.no_grad()
+    def step(self, obs: torch.Tensor, new_night: Optional[torch.Tensor] = None) -> torch.Tensor:
+        """The simulator's observations after a frame -> what the actor gets. ``new_night``: rows that show a night's first frame."""
+        if new_night is not None:
+            keep = (~new_night).float().unsqueeze(1)
+            self.age, self.gap, self.wrong = self.age * keep, self.gap * keep, self.wrong * keep
+            slow = torch.rand(len(obs), device=obs.device) < self.SLOW_NIGHTS
+            self.late = torch.where(new_night, torch.where(slow, self.SLOW, self.LATE), self.late)
+            self.held = self.held * (~new_night).unsqueeze(1)
+            self.coins, self.coins_t = torch.where(new_night, obs[:, COINS].float(), self.coins), self.coins_t * (~new_night)
+        start_up = (obs[:, 0] * NIGHT_FRAMES < self.START) & (obs[:, 41] < 0.5)
+        self.skip = torch.rand(len(obs), device=obs.device) < torch.where(start_up, self.STUTTER_START, self.STUTTER)
+        x = obs.index_select(1, self.slots).float()
+        on = x > 0.02
+        on = on & ~(hidden(self.slots, obs) & (self.shown <= 0.0))  # who was noticed before stays noticed
+        r = torch.rand((6, *x.shape), device=x.device)
+        length = -torch.log(r[4].clamp(min=1e-6))  # exponential, mean 1
+        start = on & (self.age < 0.5)
+        late = torch.where(obs[:, 0] * NIGHT_FRAMES < self.SLOW_START, self.SLOW, self.late).unsqueeze(1)
+        self.delay = torch.where(start, late + self.lo + r[0] * (self.hi - self.lo), self.delay)
+        self.missed = torch.where(start, r[1] < self.p_miss, self.missed & ((r[5] >= 1.0 / self.RETRY) | (self.slots == PBB)))  # (Phantom BB's scare never is: 104 of 104)
+        # (the top of the same draw whose bottom says who isn't noticed at first: nobody is both, and every other cue keeps its random numbers)
+        tail = (r[1] - (1.0 - self.TOYS_LATE)) / self.TOYS_LATE
+        self.delay = torch.where(start & self.toys & (tail >= 0.0), self.TOYS_TAIL[0] + tail * (self.TOYS_TAIL[1] - self.TOYS_TAIL[0]), self.delay)
+        self.age = torch.where(on, self.age + 1.0, 0.0)
+        noticed = on & (self.age > self.delay) & (~self.missed)
+        self.gap = torch.where(noticed & (self.gap <= 0.0) & (r[2] < self.p_gap), 1.0 + length * self.gap_len, (self.gap - 1.0).clamp(min=0.0))
+        self.wrong = torch.where((~on) & (self.wrong <= 0.0) & (r[3] < self.p_false), 1.0 + length * self.false_len, (self.wrong - 1.0).clamp(min=0.0))
+        self.coins_t = torch.where((obs[:, COINS] - self.coins).abs() > 1e-4, self.coins_t + 1.0, 0.0)
+        dark = obs[:, 0] * NIGHT_FRAMES < self.FADE_IN
+        if self.scare_col >= 0:
+            dark = dark | (on[:, self.scare_col] & (self.age[:, self.scare_col] < self.SCARED))
+        self.coins = torch.where((self.coins_t > late[:, 0] + 1.0) & ~dark, obs[:, COINS].float(), self.coins)  # two pictures have to agree
+        self.shown = torch.where(noticed & (self.gap <= 0.0), x, torch.where((~on) & (self.wrong > 0.0), self.value, 0.0))
+        return self.now(obs)
+
+    @torch.no_grad()
+    def hand(self, actions: torch.Tensor) -> torch.Tensor:
+        """The commands that reach the game: in a step without a say the switches stay as they are and nothing is clicked or pressed."""
+        out = torch.where(self.skip.unsqueeze(1), self.held, actions)
+        self.held = torch.cat([out[:, :CLICK_HEADS], torch.zeros_like(out[:, CLICK_HEADS:])], dim=1)
+        return out
+
+    @torch.no_grad()
+    def now(self, obs: torch.Tensor) -> torch.Tensor:
+        """The same frame again."""
+        out = obs.index_copy(1, self.slots, self.shown.to(obs.dtype))
+        out[:, COINS] = self.coins.to(obs.dtype)
+        return out
+
+    @torch.no_grad()
+    def clicks(self, obs: torch.Tensor, mask: torch.Tensor, helpy: Optional[torch.Tensor] = None, falling: bool = False,
+               fish: Optional[torch.Tensor] = None) -> torch.Tensor:
+        """The action mask without the clicks on things that are there but were not noticed. ``obs``: before the eyes, after the ears. While a picture
+        covers the screen every such click is legal and shows only that (see reflex.py). ``helpy``: rows that know he sits
+        there without seeing him (PublicMemory.helpy_due); ``falling``: also while the screen goes down (SimConfig.fall_acts).
+        ``fish``: rows in which C is legal without seeing Old Man Consequences' fish (PublicMemory.fish_due)."""
+        covered = mask[:, _LOL] & (obs[:, 110] < 0.5)
+        ok = mask.index_select(1, self.click_act) & ((self.shown.index_select(1, self.click_col) > 0.0) | covered.unsqueeze(1))
+        out = mask.index_copy(1, self.click_act, ok)
+        # Bonnet is heard, not seen (``obs`` comes from the ears). His click was legal whenever he was there: the policy learned to lean on it
+        # without having heard him, and live he ended 3 of 24 nights that way. The parrot is never clicked live.
+        out[:, _BONNET] = mask[:, _BONNET] & ((obs[:, 108] > 0.5) | covered)
+        out[:, _PARROT] = False
+        if fish is not None:
+            out[:, 20 + OFF_OMC_CATCH] = out[:, 20 + OFF_OMC_CATCH] | (fish & (obs[:, 10] < 0.5))
+        if helpy is not None:
+            open_desk = ((obs[:, 41] > 0.5) | ((obs[:, 44] > 0.5) & falling)) & (obs[:, 147] * SCROLL_MAX >= HELPY_FROM) & (obs[:, 10] < 0.5)
+            out[:, _HELPY] = out[:, _HELPY] | (helpy & open_desk)
+        return out
