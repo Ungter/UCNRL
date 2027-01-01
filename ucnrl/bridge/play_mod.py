@@ -990,8 +990,10 @@ def main() -> None:
                     # He joins the night at loop 25, and the network has no past then: on 4 of 22 nights it raised the screen in its very first steps, 30 loops
                     # before anybody it learned from would, and Golden Freddy and the coins were out of step for the whole opening
                     mask_np[0, M_MON + K.MACT_TOGGLE_MON] &= snap.loop >= FIRST_S_LOOP
-                    if mem is not None and mem.version >= 8 and int(mem.pf_js[0]) > K.PF_SCARE_FRAMES - 4:
+                    if mem is not None and mem.version >= 8 and int(mem.pf_js[0]) > K.PF_SCARE_FRAMES - 4 and not (int(mem.ai[0]) > 40 and bool(mem.nbb[0])):
                         # His scare has just begun, as the memory counts it. The game is a loop behind now and then, and light in that loop would put him off (cues.Averted)
+                        # (but for a Nightmare BB who stands: above 40 he is lit in the first loops of the falling screen or not at all. At 77 both fall on loop 1385 of every night, and he
+                        # ended one at 23.5 s, session 115: light 0.97 to 1.00 likely where it was forbidden, 0.04 as soon as it was allowed)
                         mask_np[0, M_FLASH_ON] = False
                 if reflex is not None:
                     mask_np = reflex.restrict(torch.from_numpy(obs_np), torch.from_numpy(mask_np)).numpy()
