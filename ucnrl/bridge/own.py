@@ -142,6 +142,13 @@ class Whereabouts:
         total = sum(self.odds)
         self.odds = [v / total for v in self.odds]
 
+    def shown(self, place: int) -> None:
+        """The picture shows him at this place (perception/face.py). It was right 1,854 times of 1,854 and named a place once in 2,002 pictures without him (sessions 111 to 113, learnt from
+        others), on two thirds of the pictures of an open desk; what the pointer has touched only says how much of him there would be."""
+        self.odds = [v if z == place else max(self.DOUBT, v / 8.0) for z, v in enumerate(self.odds)]
+        total = sum(self.odds)
+        self.odds = [v / total for v in self.odds]
+
     @property
     def place(self) -> int:
         """1-4 if he most likely stands there and shows a little, else 0."""
@@ -1033,7 +1040,7 @@ class OwnReader:
         if any(k in self.did for k in ("reset", "bought", "helpy", "paid")):
             self._paid = b.loop
         self.did.clear()
-        self.others = int(heard[102] > 0.5) + 3 * int(seen[110] > 0.5)
+        self.others = int(heard[102] > 0.5 or seen[101] > 0.5) + int(seen[81] > 0.5) + 3 * int(seen[110] > 0.5)  # a call, Phantom Mangle, Lolbit
         return self.snapshot(step=False)
 
     def _look(self) -> None:
@@ -1054,7 +1061,10 @@ class OwnReader:
         if at > self._panned:
             self._panned = at
             at = (at - self._begin) * FPS
-            said += [self.body.measured(at, pan, margin), self.body.sign_seen(int(round(at)), self.eyes.sign)]
+            said += [self.body.measured(at, pan, margin), self.body.sign_seen(int(round(at)), self.eyes.sign if clear and not self.ghost and not self.flash else 0)]  # (Funtime Chica's yellow skirt lies
+            # over its place by the right door: taken for the sign at 2116 and 10518, 77 and 70, session 113, for the rest of both nights)
+            if self.eyes.face and self.body.screen == DOWN and self.body.loop - self.body.lowered_at > MON_FLIP_FRAMES + 8:
+                self.body.him.shown(self.eyes.face)
         for f in filter(None, said):
             self.fixes.append((self.body.loop, f))
             print(f"\n[OWN] loop {self.body.loop}: {f}", flush=True)

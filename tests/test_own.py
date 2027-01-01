@@ -122,6 +122,21 @@ def test_eyes_that_are_wrong_for_a_while_rule_no_place_out() -> None:
     assert him.odds[4] == max(him.odds[1:]) and min(him.odds) > 0.05
 
 
+def test_the_picture_settles_between_two_places_that_fill_up_alike() -> None:
+    w = Whereabouts()
+    for _ in range(40):
+        w.step([False, True, False, True], 5)
+        w.see(0.8)
+    assert w.place == 0 and abs(w.odds[2] - w.odds[4]) < 0.05
+    w.shown(4)
+    w.shown(4)
+    assert w.place == 4 and w.odds[4] > 0.9 and min(w.odds) > 0.0  # (never ruled out: one wrong picture can be taken back)
+    w.shown(2)
+    w.shown(2)
+    w.shown(2)
+    assert w.place == 2
+
+
 def test_one_look_without_him_does_not_mean_that_he_has_faded() -> None:
     him = Whereabouts()
     for _ in range(12):
@@ -226,7 +241,7 @@ def test_a_misread_clock_does_not_begin_another_night() -> None:
 class _Eyes:
     def __init__(self) -> None:
         self.night, self.own, self.button, self.office = (0.0, 0, 0.0), (0.0, _seen(), False), None, 0
-        self.pan, self.sign = (-1.0, 0.0, 0.0), 0
+        self.pan, self.sign, self.face = (-1.0, 0.0, 0.0), 0, 0
 
 
 def test_the_reader_plays_a_night_without_the_games_memory() -> None:
@@ -587,6 +602,22 @@ def test_a_sign_that_the_double_click_did_not_move_is_noticed() -> None:
     assert by_the_right_door(img, 500.0) == 1
     img[500:660, 700:1100] = 90  # something lies over it
     assert by_the_right_door(img, 500.0) == 0
+
+
+def test_funtime_chicas_yellow_skirt_is_not_the_sign() -> None:
+    for flash, side in ((True, 0), (False, 1)):  # she lies over its place by the right door on the 35 s ticks
+        eyes = _Eyes()
+        r = OwnReader(eyes, 70, lambda: (0, 0, 1280, 720))
+        now = time.perf_counter()
+        eyes.night = (now - 3.0, 9, now)
+        r.sent("move", 640, 300)  # (or the view would follow the real pointer)
+        r.snapshot()
+        r.body.wet, r.flash, eyes.sign = 0, flash, 1
+        for k in range(8):
+            at = r._begin + (r.body.loop - 1) / 60.0 + k * 1e-5
+            eyes.own, eyes.pan = (at, eyes.own[1], True), (at, 0.0, 0.0)
+            r._look()
+        assert r.body.wet == side, flash
 
 
 def test_the_pan_is_measured_in_a_picture() -> None:

@@ -10,7 +10,7 @@ open desk. Behind the mask or a scare it is seldom sure.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Tuple
+from typing import Optional, Tuple
 
 import cv2
 import numpy as np
@@ -39,13 +39,15 @@ class PanMeter:
     def __init__(self) -> None:
         z = np.load(Path(__file__).with_name("office_pan.npz"))
         self.panos = {int(k[4:]): z[k].astype(np.float32) / 64.0 for k in z.files}  # office (office.py) -> its panorama
+        self.seen: Optional[np.ndarray] = None  # the picture last measured, as ``contrast`` has it (face.py goes on with it)
 
     def __call__(self, img: np.ndarray, office: int = 0) -> Tuple[float, float]:
         """BGR picture of the office -> (pan in game px, how much better it fits there than anywhere else)."""
         pano = self.panos.get(office)
         if pano is None:
             return 0.0, 0.0
-        f, (w, h) = contrast(small(img)), BLOCK
+        f = self.seen = contrast(small(img))
+        w, h = BLOCK
         fits = np.zeros(PANS, np.float32)
         for y in YS:
             row = pano[y:y + h]

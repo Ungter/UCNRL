@@ -20,8 +20,8 @@ OUT = slice(14, 14 + 164)  # the 148 observation slots, a spare one, the four nu
 # What a player without game memory needs (bridge/own.py), read as it is (times don't fit into 32 bits): when the night began, how many marks say so,
 # when the clock was last seen; when the picture was presented, the answers of body.py with their certainty, does nothing cover it; the MUTE CALL button,
 # whether the picture shows the coins, and which office it is; the pan as measured, how sure, and in the picture of when (pan.py); the wet floor sign in that picture (sign.py);
-# how pink Bonnet's place is (bonnet.py)
-OWN = slice(OUT.stop, OUT.stop + 30)
+# how pink Bonnet's place is (bonnet.py); at which place the picture of `pan` shows Nightmarionne (face.py)
+OWN = slice(OUT.stop, OUT.stop + 31)
 
 
 class Outpost:

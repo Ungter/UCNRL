@@ -19,11 +19,12 @@ from ucnrl.perception.body import OUT as BODY_ANSWERS
 from ucnrl.perception.body import answers, bars, load_body, view
 from ucnrl.perception.button import load_button, place
 from ucnrl.perception.coins import load_coins, patches
+from ucnrl.perception.face import FaceFinder
 from ucnrl.perception.data import FRAME_H, FRAME_W, VISION_SLOTS
 from ucnrl.perception.hud import Hud, NightTime, crops, load_hud
 from ucnrl.perception.nets import EyeNet
 from ucnrl.perception.office import Office
-from ucnrl.perception.pan import PanMeter
+from ucnrl.perception.pan import MARGIN, PanMeter
 from ucnrl.perception.sign import by_the_right_door
 from ucnrl.perception.outpost import COUNT, IN, MS, OUT, OWN, READY, Outpost, answer, on_duty, told_to_start_over
 from ucnrl.sim.constants import FTC_BLIND_FRAMES, MASK_VIS_SCROLL, NBB_HIT_STAND, TOY_BONNIE_BODY, TOY_BONNIE_X, TOY_CHICA_BODY, TOY_CHICA_X, TOY_K
@@ -276,6 +277,11 @@ class Eyes(Outpost):
         """The wet floor sign in the picture of ``pan``: 1 by the right door, -1 not there, 0 unknown (sign.py)."""
         return int(self.board[OWN][28])
 
+    @property
+    def face(self) -> int:
+        """At which of his places (1-4) the picture of ``pan`` shows Nightmarionne, 0 if it can't be said (face.py)."""
+        return int(self.board[OWN][30])
+
     def look_for_button(self, on: bool) -> None:
         self.board[IN][6] = on
 
@@ -377,7 +383,7 @@ def watch(board: np.ndarray, path: str, closer: str, hud: str, coins: str, captu
     look = at_once(dev, path) if one else experts(dev, path, closer, hud, coins, body, button)
     cap, idx = create_capturer(capture, true_colors=one), list(VISION_SLOTS)
     numbers, night = Hud(), NightTime()
-    office, meter, turn = Office(), PanMeter(), 0
+    office, meter, faces, turn = Office(), PanMeter(), FaceFinder(), 0
     # (not Funtime Chica: she stands there for up to 500 loops behind her flash, and in that time nothing in the picture put the player right. Own.flash knows the flash by the clock.
     # Two presses that the game missed, and Music Man came for 280 loops of a side vent that nobody knew was shut: 184.8 s at 60, session 103)
     covers = [idx.index(k) for k in Reading.COVERS if k != 97]
@@ -415,6 +421,8 @@ def watch(board: np.ndarray, path: str, closer: str, hud: str, coins: str, captu
                 turn += 1
                 if turn % 2 == 0 and board[IN][5]:  # (4 ms: not in every picture)
                     board[OWN][25:27] = meter(img, office.now)
+                    at = board[OWN][25] if board[OWN][26] > MARGIN else board[IN][4]
+                    board[OWN][30] = faces(meter.seen, at)[0] if office.now == 0 else 0
                     board[OWN][28] = by_the_right_door(img, board[IN][4])
                     board[OWN][27] = cap.present_t
                 board[OWN][3] = cap.present_t  # last: it says that the rest is there
