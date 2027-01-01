@@ -459,7 +459,7 @@ def build_mask(st: MemoryGameState, base_mask: Optional[np.ndarray] = None, has_
     m[M_FAN_ON] = live
     for i in M_TOOLS:
         m[i] = live
-    m[M_MASK_ON] = mon_down and live
+    m[M_MASK_ON] = mon_down and live and (st.vent > 0.0 or st.mask_raw != 0)  # without air the game takes no mask (#606), and every try leads the pointer over the office
     m[M_FLASH_ON] = m[M_FLASH_ON] and live
     for a in (OFF_LOOK_LEFT, OFF_LOOK_RIGHT):
         m[M_OFF + a] = mon_down or (flip_light and st.mon_flip == MON_FLIP_DOWN)

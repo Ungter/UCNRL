@@ -7,7 +7,7 @@ contrast of the picture (pan.py) is laid over how it looks with him at each plac
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Tuple
+from typing import Optional, Tuple
 
 import numpy as np
 
@@ -23,12 +23,14 @@ class FaceFinder:
         z = np.load(here / "nightmarionne_look.npz")
         self.look, self.where = z["look"].astype(np.float32) / 64.0, np.unpackbits(z["where"], axis=2)[:, :, : z["look"].shape[2]].astype(bool)
 
-    def __call__(self, f: np.ndarray, pan: float) -> Tuple[int, float]:
-        """``f``: ``pan.contrast`` of the small picture of the usual office, ``pan``: its view in game px -> (place 1-4, or 0 if it can't be said; how well it fits)."""
+    def __call__(self, f: np.ndarray, pan: float, beside: Optional[np.ndarray] = None) -> Tuple[int, float]:
+        """``f``: ``pan.contrast`` of the small picture of the usual office, ``pan``: its view in game px, ``beside``: what counts of it (PanMeter.beside, while the Minireenas stand there)
+        -> (place 1-4, or 0 if it can't be said; how well it fits)."""
         k = min(self.pano.shape[1] - SIZE[0], max(0, int(round(pan / STEP))))
         fits = np.full(4, -1.0)
         for q in range(4):
             m = self.where[q][:, k:k + SIZE[0]]
+            m = m & (beside > 0.5) if beside is not None else m
             if m.sum() < 1500:  # (so little of this place is in the picture)
                 continue
             bare = self.pano[:, k:k + SIZE[0]][m]

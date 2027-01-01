@@ -25,7 +25,7 @@ from ucnrl.perception.hud import Hud, NightTime, crops, load_hud
 from ucnrl.perception.nets import EyeNet
 from ucnrl.perception.office import Office
 from ucnrl.perception.pan import MARGIN, PanMeter
-from ucnrl.perception.sign import by_the_right_door
+from ucnrl.perception.sign import bad_air, by_the_right_door
 from ucnrl.perception.outpost import COUNT, IN, MS, OUT, OWN, READY, Outpost, answer, on_duty, told_to_start_over
 from ucnrl.sim.constants import FTC_BLIND_FRAMES, MASK_VIS_SCROLL, NBB_HIT_STAND, TOY_BONNIE_BODY, TOY_BONNIE_X, TOY_CHICA_BODY, TOY_CHICA_X, TOY_K
 from ucnrl.sim.seeing import NBB
@@ -387,6 +387,7 @@ def watch(board: np.ndarray, path: str, closer: str, hud: str, coins: str, captu
     # (not Funtime Chica: she stands there for up to 500 loops behind her flash, and in that time nothing in the picture put the player right. Own.flash knows the flash by the clock.
     # Two presses that the game missed, and Music Man came for 280 loops of a side vent that nobody knew was shut: 184.8 s at 60, session 103)
     covers = [idx.index(k) for k in Reading.COVERS if k != 97]
+    minireenas = idx.index(109)
     last, have = [], -1.0
     board[READY] = 1
     with torch.inference_mode():
@@ -412,6 +413,7 @@ def watch(board: np.ndarray, path: str, closer: str, hud: str, coins: str, captu
                     board[OWN][:3] = night.begin, len(night.marks), night.seen
             if got is not None:
                 got = answers(got)
+                got["warn"] = (float(bad_air(img)), 1.0)  # (the networks took a dark picture or the Minireenas for it: 3 of 3 corrections by them were wrong, session 115)
                 board[OWN][4:18] = [v for k in OWN_ANSWERS for v in got[k]]
                 hid, sure = got["covered"]
                 board[OWN][18] = not (last[-1][covers] > 0.3).any() and hid < 0.5 and sure > 0.8
@@ -419,10 +421,11 @@ def watch(board: np.ndarray, path: str, closer: str, hud: str, coins: str, captu
                 board[OWN][24] = office.update(img, (cap.present_t - night.begin) * 60.0)
                 board[OWN][29] = pink(img, (cap.present_t - night.begin) * 60.0, board[IN][4]) if board[IN][5] else 0.0
                 turn += 1
-                if turn % 2 == 0 and board[IN][5]:  # (4 ms: not in every picture)
-                    board[OWN][25:27] = meter(img, office.now)
+                dancers = bool(last[-1][minireenas] > 0.5)
+                if turn % (4 if dancers else 2) == 0 and board[IN][5]:  # (4 ms, 10 beside the Minireenas: not in every picture)
+                    board[OWN][25:27] = meter(img, office.now, dancers)
                     at = board[OWN][25] if board[OWN][26] > MARGIN else board[IN][4]
-                    board[OWN][30] = faces(meter.seen, at)[0] if office.now == 0 else 0
+                    board[OWN][30] = faces(meter.seen, at, meter.beside if dancers else None)[0] if office.now == 0 else 0
                     board[OWN][28] = by_the_right_door(img, board[IN][4])
                     board[OWN][27] = cap.present_t
                 board[OWN][3] = cap.present_t  # last: it says that the rest is there

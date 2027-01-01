@@ -57,7 +57,6 @@ READS = 0.30
 POINTS = 0.20  # ... and where the pointer is (Nightmarionne's 38,000 recorded hits)
 PAN_MARGIN = 0.04  # perception/pan.py: from here on nine measurements of ten are right to 6 px
 PAN_LOOSE = 0.02  # ... and from here on enough of them for a second's worth to be weighed against each other
-AIR_LOOKS = 40  # loops: for five times as long the picture has to contradict the reckoned air
 PAN_LAGS = np.array([0.0, 0.5, 1.0, 1.5, 2.0])  # by how many loops a picture may show an older view than its time says
 PAN_OFF = 8.0  # the reckoned view is so far off now and then: light on Nightmare BB at 254 (250 in the game) missed him, and he ended the night (session 101)
 AGAIN = 60  # loops until something that was clicked is clicked again
@@ -282,7 +281,8 @@ class Body:
         self.offs: Deque[tuple] = collections.deque(maxlen=3)  # ... and the measured one (perception/pan.py)
         self.metered_at = -999  # loop of the last measurement
         self.air_was = (0, 500.0)  # when Reset Ventilation was last clicked, and the air before that
-        self.air_looks: Deque[Tuple[int, bool]] = collections.deque()  # (loop of a picture, it warns of bad air), while there is plenty by the reckoning
+        self.air_looks: Deque[int] = collections.deque()  # loops whose pictures warn of bad air, while there is plenty by the reckoning
+        self.box_out = False  # the music box is empty: the air goes six times as fast (#363)
         self.turned: Deque[tuple] = collections.deque(maxlen=24)  # (time in loops, how far the measured pan was from this one for each of PAN_LAGS)
 
     # ---- rules of the clock ------------------------------------------------------------------------------------------------------------------
@@ -554,6 +554,8 @@ class Body:
         if self.loop % 6 == 1:
             less = 2 if self.temp >= 119.5 else 1
             self.air = max(0.0, self.air - less)
+        if self.box_out:
+            self.air = max(0.0, self.air - 1.0)
         if self.mask == CLOSED and self.air <= 0:
             self.mask, self.mask_t = OPENING, MASK_LOOPS
         # (up to AI 40 he often doesn't stand at all: light that finds nobody lays nobody down, and the next one may still hit him where he lies)
@@ -626,6 +628,8 @@ class Body:
         if sure > 0.95 and steady and all(p[2] in (OPEN, CLOSED) for p in near) and again("mask", (k == 1) != (now[2] == CLOSED), 6) and self.mask_t == 0:
             fixes.append(f"mask -> {int(k)}")
             self.mask = CLOSED if k else OPEN
+            if k == 0 and self.air < 60.0:  # without air the game takes no mask (#606): eleven tries led the pointer over Nightmarionne eleven times (269.9 s at 60, session 115)
+                self.air = 0.0
         u, sure = seen["usage"]
         n, sure_n = seen["noise"]
         # (the raised screen counts as one thing that is on, and it may come down by itself: then the usage is off because of it. A door was "put right" for that,
@@ -647,30 +651,26 @@ class Body:
                 self.past = collections.deque(((*p[:5], p[5] + off, p[6]) for p in self.past), maxlen=self.past.maxlen)
                 self.off.clear()
         k, sure = seen["warn"]
-        if sure > 0.95 and steady and self._air_wrong(loop, k == 1):
-            # A click on Reset Ventilation that was counted can have missed: the air is what it would be without it, and the warning has been on for the time it took to be sure
+        if sure > 0.95 and steady and k == 1 and self._air_wrong(loop):
+            # A click on Reset Ventilation that was counted can have missed: the air is what it would be without it, and below 200 in any case
             at, left = self.air_was
             left -= (self.loop - at) / 6.0
-            before, self.air = self.air, min(left if left > 0.0 else 200.0, 200.0 - AIR_LOOKS * 5 / 6.0)
+            before, self.air = self.air, min(left if left > 0.0 else 195.0, 195.0)
             fixes.append(f"air {before:.0f} -> {self.air:.0f}")
         return fixes
 
-    def _air_wrong(self, loop: int, warned: bool) -> bool:
-        """The picture warns of bad air on four of five sure looks in each of the last five stretches of AIR_LOOKS loops, and by the reckoning there is plenty. In 80 recorded nights of sessions 101 to
-        111 that is so six times, always rightly (once 660 loops before the air ran out behind a mute click that had passed for a reset: 186.3 s, session 108), and never while the air was good.
-        Fewer looks don't do: a dark picture passes for the warning for up to 135 loops, nine resets that had worked were undone for 15 pictures of it (sessions 89 to 100), and one for 40 loops of
-        El Chip and Bonnet behind three seconds with hardly a sure look (session 111). The other way round the picture is no help at all: it calls bad air good for 200 loops and more, 15 times in
-        those nights, and was right not once. Whoever renews air that he still had has lost a raise, whoever doesn't renew what he hasn't has lost the night."""
-        if self.air < 225.0:
+    def _air_wrong(self, loop: int) -> bool:
+        """The red triangles are in the picture of this loop (perception/sign.py), and by the reckoning there is plenty of air: three such pictures from two blinks settle it, the first ones behind a
+        reset don't count. (Before, the network's word for it had to last for 200 loops. It was right six times with body_v2's eyes, sessions 101 to 111, and wrong three times of three with
+        fused_v1's, session 115: 279, 322 and 392 of air taken for 167.) No triangles say nothing: whoever renews air that he still had has lost a raise, the other way round it is the night."""
+        if self.air < 215.0 or loop - self.reset_at < 20:
             self.air_looks.clear()
             return False
-        self.air_looks.append((loop, warned))
-        while self.air_looks[0][0] <= loop - 5 * AIR_LOOKS:
+        self.air_looks.append(loop)
+        while self.air_looks[0] <= loop - 90:
             self.air_looks.popleft()
-        for b in range(5):
-            part = [w for at, w in self.air_looks if loop - (b + 1) * AIR_LOOKS < at <= loop - b * AIR_LOOKS]
-            if len(part) < 3 or sum(part) < 0.8 * len(part):
-                return False
+        if len(self.air_looks) < 3 or loop - self.air_looks[0] < 12:
+            return False
         self.air_looks.clear()
         return True
 
@@ -1024,6 +1024,7 @@ class OwnReader:
         # Funtime Chica comes on the 35 s ticks (from AI 30 on every time) and her flash covers the screen for FTC_BLIND_FRAMES; she herself stays for 200-500 loops,
         # and that was taken for the flash: blind for 14 % of every night, calls that rang behind it were never muted (2026-12-27)
         self.ghost, self.box = ghost > 20, box
+        self.body.box_out = box <= 0.0  # (public memory counts it: to the loop on 10 of the 11 nights on which it ran out, 28 late on the other, sessions 112 to 115)
         self.flash = (seen[97] > 0.5 or self.body.ai >= 30) and self.body.loop >= 2100 and 1 <= self.body.loop % 2100 <= FTC_BLIND_FRAMES
         # Whoever has just been paid or shocked is gone before the eyes notice it. (Rockstar Freddy was paid at once and then clicked for a second more; each
         # of those ways led over Nightmarionne, who ended the night at 90 s, 2026-12-27.) If he is still there after that, the click did nothing

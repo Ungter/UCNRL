@@ -1,4 +1,4 @@
-"""Is the wet floor sign by the right door? It is bright yellow and stands on a dark floor, so it needs no network.
+"""Two signs that need no network: the wet floor sign by the right door, bright yellow on a dark floor, and the two red triangles beside the bars that warn of bad air.
 
 Whoever reads no game memory moves it with a double click, and one of those in three does nothing. He believed in it all the same: Rockstar Chica stood behind the right door that he
 thought was guarded, and the next raise was the end (34.0 and 49.0 s at 20, sessions 104 and 106). Up to pan 1805 the right place is in every picture from pan 100 on, the left one hardly
@@ -11,7 +11,19 @@ import numpy as np
 PLACE = (1805.0, 2020.0, 800.0, 960.0)  # left, right, top, bottom in the office's own px (1920x1080), with 45 px of room for a view that is a little off
 FROM_PAN = 100.0
 YELLOW, NONE = 0.12, 0.005  # share of the place that is yellow
+TRIANGLES = ((654, 678), (1033, 678))  # their middles in the 1280x720 picture
 DARK, LIT = 12.0, 10.0  # the bare floor is darker than the first, and a picture that shows anything is brighter than the second
+
+
+def bad_air(img: np.ndarray) -> bool:
+    """``img``: 1280x720, BGR, screen down -> both triangles are shown (they blink, 10 loops on and 10 off, while the air is below 200, #365 to #370). Seen with good air on 2 of 134,000
+    pictures of sessions 107, 112 and 113, one picture each. Not seeing them says nothing: a scare covers them, and very bad air darkens them too."""
+    share = []
+    for x, y in TRIANGLES:
+        p = img[y - 16:y + 14, x - 16:x + 17].astype(np.float32)
+        blue, green, red = p[..., 0], p[..., 1], p[..., 2]
+        share.append(float(((red > 60.0) & (red > 2.2 * green) & (red > 2.0 * blue)).mean()))
+    return min(share) > 0.06 and max(share) < 0.25 and abs(share[0] - share[1]) < 0.06
 
 
 def by_the_right_door(img: np.ndarray, pan: float) -> int:

@@ -365,31 +365,55 @@ def test_the_pointer_on_the_monitors_bar_raises_the_screen_like_s() -> None:
     assert b.screen == DOWN
 
 
-def test_a_dark_picture_does_not_undo_a_reset() -> None:
-    """... but a warning that stays for more than three seconds does, whatever made the reset fail."""
+def test_only_the_red_triangles_undo_a_reset() -> None:
+    from ucnrl.perception.sign import TRIANGLES, bad_air
+
     b = Body(45)
-    b.air = 80.0
+    b.air = 160.0
     _run(b, 60, _tap("S"))
     b.step([("move", 1700, 915), ("click",)])
     _run(b, 60, {0: [("key", "S", True)], 1: [("key", "S", False)]})
     assert b.screen == DOWN and b.air > 480
 
-    def look(loops, warn, sure=lambda k: True):
+    def look(loops, warn):
         for k in range(loops):
             b.step()
-            if sure(k):
-                b.look(b.loop - 3, _seen(warn=int(warn(k))), clear=True)
+            b.look(b.loop - 3, _seen(warn=int(warn(k))), clear=True)
 
-    look(135, lambda k: True)
-    look(100, lambda k: k % 3 != 0)
-    assert b.air > 440  # 9 of 9 undone resets had worked; the longest wrong warning took 135 loops
-    look(230, lambda k: k > 180, lambda k: k < 10 or k > 180)
-    assert b.air > 400  # (three seconds with hardly a sure look, and then a dark picture)
-    look(210, lambda k: True)
-    assert 0.0 < b.air <= 170.0
+    look(300, lambda k: k % 100 in (5, 6))  # a wrong picture now and then, and none of them says nothing
+    assert b.air > 400
+    look(60, lambda k: k % 20 < 10)
+    assert 0.0 < b.air <= 195.0  # what it would be had that click done nothing
     b.air = 60.0
     look(400, lambda k: False)
-    assert b.air <= 0.0  # a picture without the warning says nothing: it was wrong 15 times of 15
+    assert b.air <= 0.0
+    img = np.full((720, 1280, 3), 20, np.uint8)
+    assert not bad_air(img)
+    for x, y in TRIANGLES:
+        img[y - 6:y + 6, x - 6:x + 6] = (10, 15, 180)
+    assert bad_air(img)
+    img[:, 900:] = 20
+    assert not bad_air(img)  # one of them alone is something else
+    img[:] = (10, 15, 180)
+    assert not bad_air(img)
+
+
+def test_an_empty_music_box_and_a_refused_mask_tell_of_the_air() -> None:
+    b = Body(60)
+    _run(b, 60, {})
+    b.air, b.box_out = 67.0, True
+    for _ in range(40):
+        b.step()
+    assert abs(b.air - (67.0 - 40.0 - 40.0 / 6.0)) < 1.5  # (#363: one a loop on top of one in six)
+    b.box_out = False
+    b.step([("move", 850, 1030)])
+    b.step([("move", 980, 264)])
+    for _ in range(40):  # by the reckoning the mask is on now, in the picture it isn't
+        b.step()
+        b.look(b.loop - 2, _seen(mask=0), clear=True)
+    assert b.mask == OPEN and b.air == 0.0
+    b.step([("move", 850, 1030)])
+    assert b.mask == OPEN
 
 
 def test_a_click_on_the_desk_is_no_reset() -> None:
