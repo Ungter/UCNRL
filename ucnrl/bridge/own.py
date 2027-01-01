@@ -81,13 +81,15 @@ class Whereabouts:
     at all, sometimes where there is nothing) says which of them it is. Whoever would have killed by now isn't there. While nothing shows he takes another
     of six places every 60 loops, two of them out of the way. Right on 97 % of the loops for which it names a place while he shows (68 recorded nights)."""
 
-    # What the eyes (v5) say when so much of him shows (SHOW): the median, and how often nothing (NOTHING), on an open desk and through a mask or a scare: 220,000 looks of
-    # sessions 103 to 107. They are wrong for some loops at a time, so a single one counts for little (TRUST). Up to 2026-12-31 it was 0.01, for older eyes, and he was as good as
-    # unseen: the pointer went to and fro between two of his places. A pointer at rest, simulated: killed 2.2 times a minute with 0.01, 0.16 with 0.04 to 0.06, 0.3 with 0.08
-    EVERY, LATE, TRUST, STRAY, NOTHING = 60.0, 5, 0.06, 1.0, 0.12
+    # What the eyes (fused_v1) say when so much of him shows (SHOW): the median, and how often nothing (NOTHING), on an open desk and through a mask or a scare: 300,000 looks of
+    # sessions 111 to 113, each session the same within 0.05. They are wrong for some loops at a time, so a single one counts for little (TRUST). A new network for the eyes needs new
+    # numbers: with those of eyes_v5, which said 0.37 for a quarter of him where this one says 0.67, a third of him passed for nearly all, the odds went to the place with the fuller count,
+    # and the pointer to and fro between two of his places (12.8 s, session 112). The likeliest place is the right one on 58 instead of 50 % of the loops in which he shows, a wrong one
+    # named on 5 instead of 10; levels 5 to 77: 50 instead of 43 (table from the other sessions each time)
+    EVERY, LATE, TRUST, STRAY, NOTHING = 60.0, 5, 0.03, 1.0, 0.12
     SHOW = (0.0, 0.025, 0.075, 0.125, 0.175, 0.25, 0.35, 0.45, 0.55, 0.7, 1.0)
-    SEEN = (0.16, 0.17, 0.2, 0.25, 0.3, 0.37, 0.48, 0.59, 0.66, 0.74, 0.84)
-    BLANK = ((0.81, 0.65, 0.39, 0.28, 0.21, 0.05, 0.03, 0.03, 0.03, 0.01, 0.01), (0.92, 0.83, 0.58, 0.35, 0.25, 0.23, 0.22, 0.22, 0.2, 0.2, 0.2))
+    SEEN = (0.17, 0.22, 0.31, 0.43, 0.52, 0.67, 0.78, 0.84, 0.86, 0.88, 0.9)
+    BLANK = ((0.99, 0.69, 0.27, 0.12, 0.11, 0.05, 0.04, 0.04, 0.02, 0.01, 0.01), (0.98, 0.74, 0.4, 0.28, 0.22, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15))
     SLACK = 45.0  # the hits are counted this exactly over a chain of raises: only whoever shows by so much more than all of him isn't there
     LOOKS = 10  # steps in a row with nothing of him: only then he shows by less than the eyes make out (they miss him for a moment now and then)
     DOUBT = 0.02  # no place is ever ruled out by the eyes alone: a call was taken for him at place 4 for a second, and he killed from place 2 (2026-12-27)
@@ -1007,7 +1009,7 @@ class OwnReader:
         """The eyes' and ears' cues of this moment (observation slots): who is there to be clicked, where Nightmarionne is, what covers the screen.
         ``helpy``: he is known to sit there; ``ghost``: loops left of Phantom Freddy's scare; ``box``: the music box as counted. -> the reading with that."""
         there = [name for name, on in (("helpy", helpy or seen[89] > 0.5), ("baby", seen[99] > 0.5), ("freddy", seen[90] > 0.5),
-                                       ("call", seen[101] > 0.5), ("nbb", seen[87] > 0.5), ("bonnet", heard[108] > 0.5)) if on]
+                                       ("call", seen[101] > 0.5), ("nbb", seen[87] > 0.5), ("bonnet", heard[108] > 0.5 or seen[108] > 0.5)) if on]  # (Bonnet: seen though nobody heard him, perception/bonnet.py)
         # Funtime Chica comes on the 35 s ticks (from AI 30 on every time) and her flash covers the screen for FTC_BLIND_FRAMES; she herself stays for 200-500 loops,
         # and that was taken for the flash: blind for 14 % of every night, calls that rang behind it were never muted (2026-12-27)
         self.ghost, self.box = ghost > 20, box

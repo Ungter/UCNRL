@@ -13,6 +13,7 @@ import numpy as np
 import torch
 
 from ucnrl.bridge.ucn_state import on_screen
+from ucnrl.perception.bonnet import Crossing, pink
 from ucnrl.perception.closer import crop, load_closer
 from ucnrl.perception.body import OUT as BODY_ANSWERS
 from ucnrl.perception.body import answers, bars, load_body, view
@@ -194,7 +195,7 @@ def tidy(v: np.ndarray) -> np.ndarray:
     return out
 
 
-# Mangle, Phantom Mangle, XOR and Bonnet can be seen too, but the ears are far better at them, and the simulator has only their errors. A
+# Mangle, Phantom Mangle, XOR and Bonnet can be seen too, but the ears are far better at them, and the simulator has only their errors (Bonnet counts when he is seen and nobody heard him: bonnet.py). A
 # false XOR started the watch for Plushtrap 14 s later, and when he really came he was taken for gone: 3 of 12 live nights (2026-12-25)
 BY_EAR = (77, 81, 105, 108)
 OWN_ANSWERS = [k for k in BODY_ANSWERS if k != "covered"]
@@ -212,7 +213,7 @@ def blend(pictures: np.ndarray) -> np.ndarray:
 class Eyes(Outpost):
     def __init__(self, eyes: str, closer: str, hud: str = "", coins: str = "", capture: str = "auto", body: str = "", button: str = "") -> None:
         super().__init__(watch, eyes, closer, hud, coins, capture, body, button)
-        self.reading = Reading()
+        self.reading, self.crossing = Reading(), Crossing()
 
     def look_at(self, rect: Tuple[int, int, int, int]) -> None:
         """Where the game's picture is on the desktop."""
@@ -222,6 +223,7 @@ class Eyes(Outpost):
         """A new night: forget the old one, and see nothing until the next picture."""
         self.ask()
         self.reading.reset()
+        self.crossing.reset()
 
     @property
     def numbers(self) -> Tuple[float, float, float, float]:
@@ -294,6 +296,10 @@ class Eyes(Outpost):
         freddles = float(v[84])  # those in the picture; the ears hear all of them, and the network learned with the eyes' number
         v[list(slots)] = np.maximum(v[list(slots)], heard[list(slots)])
         v[list(BY_EAR)] = heard[list(BY_EAR)]
+        shown = own["desk"] and seen[41] > 0.5
+        rosy = float(self.board[OWN][29]) if shown and not own["mask"] and self.board[OWN][18] else 0.0
+        if self.crossing.update(own["loop"], float(seen[108]) if shown else 0.0, rosy, bool(heard[108] > 0.5)):
+            v[108] = 1.0
         v[84] = freddles
         v[90] = float(v[90] > 0.4)  # Rockstar Freddy: seen, or heard and not gone yet
         v[:FIRST] = 0.0
@@ -405,6 +411,7 @@ def watch(board: np.ndarray, path: str, closer: str, hud: str, coins: str, captu
                 board[OWN][18] = not (last[-1][covers] > 0.3).any() and hid < 0.5 and sure > 0.8
                 board[OWN][19:22] = place(where) if where is not None else (0.0, 0.0, 0.0)
                 board[OWN][24] = office.update(img, (cap.present_t - night.begin) * 60.0)
+                board[OWN][29] = pink(img, (cap.present_t - night.begin) * 60.0, board[IN][4]) if board[IN][5] else 0.0
                 turn += 1
                 if turn % 2 == 0 and board[IN][5]:  # (4 ms: not in every picture)
                     board[OWN][25:27] = meter(img, office.now)

@@ -328,9 +328,12 @@ def test_whoever_hears_bonnet_knows_where_to_click_him() -> None:
         assert (at is not None) == there  # (in his first loops he is still beyond the edge)
         if there:
             assert abs(at[0] * 1.5 - (2800 - 10 * (loop - 3242) + 58 - 25 - 520)) < 25 and abs(at[1] * 1.5 - 782) < 2
-    heard[108] = 0.0
-    s = r.notice(np.zeros(148), heard, False, 0, 100.0)
+    heard[108], b.loop, seen = 0.0, 3290, np.zeros(148)
+    s = r.notice(seen, heard, False, 0, 100.0)
     assert "BONNET_CENTER" not in memory_targets(s, decode_state(s))
+    seen[108] = 1.0  # nobody heard him, but he is seen
+    s = r.notice(seen, heard, False, 0, 100.0)
+    assert "BONNET_CENTER" in memory_targets(s, decode_state(s))
 
 
 def test_the_pointer_on_the_monitors_bar_raises_the_screen_like_s() -> None:
