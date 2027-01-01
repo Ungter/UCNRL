@@ -53,6 +53,7 @@ SHOTS: Dict[str, Shot] = {
     "call1": Shot(0, 0.4, 0.6), "call2": Shot(0, 0.4, 0.6), "call3": Shot(0, 0.4, 0.6), "call4": Shot(0, 0.4, 0.6), "call5": Shot(0, 0.4, 0.6),  # (#736-#740)
     "fnaf3scream": Shot(), "jackinthebox": Shot(0, 0.4, 0.8, 0.5), "blockc": Shot(0, 0.12, 0.12), "tone": Shot(0, 0.12, 0.12),
     "Forgotton_Sunday_Show": Shot(0, 0.5, 1.5),  # El Chip's ad (#755)
+    "jumpscareshort": Shot(),  # Bonnie's curse has begun 11 loops before (#1090)
 }
 # Loops that start with the night, and their volume when on (#26, #567, #747, #890)
 LOOPS: Dict[str, float] = {"ambiance2": 0.2, "stare": 0.5, "garble": 1.0, "garble2": 0.3, "Freddles": 0.5, "CrumblingDreams": 1.0}
@@ -398,6 +399,7 @@ class Heard:
                 self.gone = self.shut[71 + i] >= 0.5  # she turns back and the song fades
                 self.ballora[i] = 0.0 if self.gone or self.silent > 0.6 else min(170.0, frames)
             v[71 + i] = self.ballora[i] / 170.0
+        v[34] = since("jumpscareshort") < 1.2  # (not one of SLOTS: for cues.Curse)
         v[73] = since("ventbang") < (130 - 3 * self.level) / 60.0
         # Mangle stays once she is in the office; for less than a second it was something else (four times a minute, 2026-12-25)
         self.garble = self.garble + dt if level("garble2").max() > 0.15 else 0.0

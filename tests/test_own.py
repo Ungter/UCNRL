@@ -280,6 +280,8 @@ def test_nothing_is_pressed_behind_a_death() -> None:
     for loop, unseen, quiet in ((500, 0.5, False), (500, 2.5, True), (12100, 4.0, False), (12100 + 270, 5.4, True), (12100 + 270, 1.9, False), (14700 + 130, 2.5, False), (14700 + 180, 3.2, True)):  # (an ad comes at 12000, Funtime Chica at 14700)
         eyes.night = (now - loop / 60.0, 90, now - unseen)
         assert r.quiet() == quiet, (loop, unseen)
+    eyes.night, r.over = (now - 12100 / 60.0, 90, now - 0.1), lambda: True  # whoever starts the nights says so
+    assert r.quiet()
 
 
 def test_the_night_behind_a_death_is_joined_early() -> None:

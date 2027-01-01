@@ -242,20 +242,27 @@ def nightmarionne_place(s: UCNSnapshot) -> int:
 class Curse:
     """Bonnie's curse (#1088-#1092): whoever looks at CAM 05 while his figurine stands on the desk loses every camera picture for 300 + 20 x AI loops. The
     simulator tells the network so (slot 34); without game memory it follows from what the desk showed last. All 20 curses in 29 recorded nights were known
-    that way. From AI 41 on the first raises come before the eyes have made out the figurine, so nothing is said before loop 600 there."""
+    that way. From AI 41 on the first raises come before the eyes have made out the figurine, so nothing is said before loop 600 there.
+    There the screen is hardly down between two raises, and whose figurine it is stays a guess. But a real one makes a sound 11 loops after it has begun (#1090), known to the ears within
+    45 on 11 of 13 and never without a curse: without it the curse is taken back. 25 recorded nights above 40: 9,200 loops of made up curses -> 900, of missed ones 1,300 -> 2,900."""
 
     COVERS = 50  # loops until the static comes
+    SILENT = 55  # loops after which the sound would have been heard
 
     def __init__(self) -> None:
         self.reset()
 
     def reset(self) -> None:
-        self.began, self.until = -1, -1
+        self.began, self.until, self.sure = -1, -1, False
 
-    def update(self, loop: int, on_cam5: bool, foxy: float, ai: int) -> Tuple[bool, bool]:
-        """``foxy``: how likely the figurine is his (PublicMemory.foxy_p) -> (cursed, static covers the cameras)."""
+    def update(self, loop: int, on_cam5: bool, foxy: float, ai: int, sound: Optional[bool] = None) -> Tuple[bool, bool]:
+        """``foxy``: how likely the figurine is his (PublicMemory.foxy_p); ``sound``: the ears have its sound, None without ears -> (cursed, static covers the cameras)."""
         if loop >= self.until and on_cam5 and foxy < 0.5 and (ai <= 40 or loop >= 600):
-            self.began, self.until = loop, loop + 300 + 20 * ai
+            self.began, self.until, self.sure = loop, loop + 300 + 20 * ai, False
+        if sound and loop < self.until:
+            self.sure = True
+        if sound is False and ai > 40 and not self.sure and self.SILENT < loop - self.began < self.SILENT + 60:
+            self.until = min(self.until, loop)
         cursed = loop < self.until
         return cursed, cursed and loop - self.began > self.COVERS
 

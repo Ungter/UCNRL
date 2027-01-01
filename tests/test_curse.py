@@ -18,6 +18,15 @@ def test_cam05_under_bonnies_figurine_curses_the_cameras_for_a_time_that_the_lev
     assert c.update(100, True, 0.0, 45) == (False, False) and c.update(100, True, 0.0, 20)[0]  # too early to know whose it is
 
 
+def test_above_40_a_curse_without_its_sound_is_taken_back() -> None:
+    def cursed(ai: int, heard: range, ears: bool = True) -> int:
+        c = Curse()
+        return sum(c.update(l, l == 2000, 0.4, ai, l in heard if ears else None)[0] for l in range(1990, 4000))
+
+    assert cursed(45, range(2040, 2090)) == 1200 and cursed(45, range(0)) == 56
+    assert cursed(20, range(0)) == 700 and cursed(45, range(0), ears=False) == 1200  # up to 40 the desk says whose figurine it is, and a door often covers the sound
+
+
 def test_golden_freddy_who_stayed_through_a_raise_is_put_back_into_the_memory() -> None:
     from types import SimpleNamespace
 
