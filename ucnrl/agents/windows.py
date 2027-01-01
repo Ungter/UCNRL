@@ -242,6 +242,7 @@ class WindowTeacher:
         # frames: caught for certain up to 41, on two of three visits at 45, one of three at 49. Up to 40 not every raise brings Golden Freddy,
         # Nightmare BB and Helpy, and the eyes are too slow to say who came. So it does what helps if they came and does no harm if they didn't
         free, sight = ai < 50, ai <= 40
+        fast = torch.ones_like(free) if self.fast else torch.zeros_like(free)  # (a tensor, because ``TracedScript`` can't record a tensor & a Python bool)
         lock = 300 + 10 * ai
         left = torch.where(on(_LOCK), 0, mem.free_left)  # frames until the monitor is locked
         soon = torch.where(on(_LOCK), mem.lock_left, 0)  # ... until it is free again
@@ -324,7 +325,7 @@ class WindowTeacher:
         air = ((air | breath) & ~quiet & ~parks) | last_air
         # Behind the coin chain, if Foxy is at stage 0: CAM 05 is chosen instead of CAM 02, and one more raise shows it as late as his first stage allows.
         # He then starts the next lock from nothing (#1101)
-        behind = ~free & (k == 1) & (soon == 0) & (f > lock + 300) & used & self.bonnie & bool(self.fast)
+        behind = ~free & (k == 1) & (soon == 0) & (f > lock + 300) & used & self.bonnie & fast
         again = (10 * ai - 699).clamp(min=45)
         waits5 = behind & (cam == 4) & (left > again)
         away = ~hunt & ~spree & (cam != 1) & (f < torch.where(got, 9240, 3840)) & ~waits5  # from 65 s on a raise on another camera than CAM 02 is a plushie's
@@ -388,7 +389,7 @@ class WindowTeacher:
         # With Foxy's figurine on the desk he is ready when the second window opens, from 75 on: the coin chain raises five times and more there. His figurine
         # may change with the first lowering behind 120 frames of lowered screen, 1 time in 3, and then he stands still for the whole lock. That costs two
         # coins, and at 77, where the second window starts later still, as much as it brings
-        slow = self.foxy & (ai >= 75) & (ai <= 76) & (f < 300) & bool(self.fast)
+        slow = self.foxy & (ai >= 75) & (ai <= 76) & (f < 300) & fast
         ready = (f >= torch.where(slow & (mem.last_up < 0), 121, self.FIRST)) & ((self.opened >= 17) | on(_LEFT) | ~watch_left | (f < 540)) & ~masked & ~nbb & (left > 0) & (o[:, _SCROLL] * SCROLL_MAX >= 200.0)
         # (the front vent, too, can't be shut again while it opens, and it opens behind every scare of Phantom Freddy's: Ennard or Mangle is in)
         ready = ready & (~sight | on(_FRONT) | (self.vented >= 10) | (f < 540))
@@ -402,7 +403,7 @@ class WindowTeacher:
         clear = (st == DOWN) & ready
         ghost = mem.ghost  # frames to Phantom Freddy's next scare, which hides the shop
         unseen = (mem.pf_js <= MON_FLIP_FRAMES + 1) & (ghost > MON_FLIP_FRAMES + self.LONG)
-        short = ~chain | bool(self.fast)  # with fast the coin is bought and used in raises of one frame, too
+        short = ~chain | fast  # with fast the coin is bought and used in raises of one frame, too
         shop = chain & quiet & ~short & (left > after + self.LONG) & unseen  # whoever raises the screen now, on whatever beat, goes for the Death Coin
         go_long = clear & shop & long_ok
         go_short = clear & want & (short | (~(chain & faded & (since < PBB_HIDE_FRAMES)) & ~(chain & ~faded & ~gf))) & short_ok & (left > after + 2) & settled & ~toys
@@ -493,7 +494,7 @@ class WindowTeacher:
                                       torch.where(chain, torch.where(cam != 6, MACT_CAM_7, MACT_BUY_DEATH_COIN),
                                                   MACT_TOGGLE_MON)))  # (CAM 02 is for the next short raise: whoever waits at the open duct counts the raised frames)
         raised = torch.where(lower, MACT_TOGGLE_MON, job)
-        mon = torch.where((st == DOWN) | (self.fast & (st == FALLING)), torch.where(press, MACT_TOGGLE_MON, MACT_NOOP),
+        mon = torch.where((st == DOWN) | (fast & (st == FALLING)), torch.where(press, MACT_TOGGLE_MON, MACT_NOOP),
                           torch.where(st == RISING, rising, torch.where(st == UP, raised, MACT_NOOP)))
 
         # The coins on the cameras: CAM 07, where the shop is, and CAM 02 by turns (CAM 05 instead under Foxy's figurine: he starts again)
@@ -565,11 +566,11 @@ class WindowTeacher:
         left_door, right_door = left_door | hour, right_door | hour
         # Phantom Freddy's scare opens the way for the crawlers for one frame (46). A vent that is still opening then can't be shut, so it stays shut if he is close
         # (``want`` can end with the S: a vent let go then opens under the raise, and can't be shut again in time)
-        front = shut | (on(_FRONT) & sight & (st == RISING) & ~turns) | (on(_FRONT) & ((f >= 1300) | self.fast) & want & (left > 0) & ~low) | ((mem.pf_js >= 45) & (mem.pf_js <= 56)) | (on(_FRONT) & ((mem.pf <= 45) | (mem.pf_js >= 46)))
+        front = shut | (on(_FRONT) & sight & (st == RISING) & ~turns) | (on(_FRONT) & ((f >= 1300) | fast) & want & (left > 0) & ~low) | ((mem.pf_js >= 45) & (mem.pf_js <= 56)) | (on(_FRONT) & ((mem.pf <= 45) | (mem.pf_js >= 46)))
         afton = f % 1740
         # (raise upon raise there are 28 frames for 12 of shutting, 12 of opening and the player's own delays: opened in between, it was open again at the
         # fourth or the tenth raise, and BB took the light with which Nightmare BB is laid down (3 of 4 live nights, 2026-12-27))
-        side = shut | (on(_SIDE) & bool(self.fast) & ((want & (left > 0)) | (afton >= 1740 - 45))) | ((f > 1000) & ((afton >= 1740 - 4) | (afton <= (131 - 3 * ai).clamp(min=1))))
+        side = shut | (on(_SIDE) & fast & ((want & (left > 0)) | (afton >= 1740 - 45))) | ((f > 1000) & ((afton >= 1740 - 4) | (afton <= (131 - 3 * ai).clamp(min=1))))
         front, side = front | (stay & (f > 900)), side | stay
         front = front | (mid & (pre | (used & (st == RISING) & ~turns))) | (low & (((st == RISING) & ~turns & (f > 900)) | ((self.crawl > 0) & (ai <= 20)) | ((self.fear > 0) & (f > 700) & (ai <= 20)) | pre))
         side = torch.where(low, stay | shut | (st == RISING) | pre | (spree & (f > 20) & (ai <= 20)) | see(73) | ((f > 1000) & ((afton >= 1740 - 10) | (afton <= 140 - 3 * ai))), side | (mid & (pre | (used & (st == RISING) & ~turns))))
@@ -717,3 +718,47 @@ class WindowTeacher:
         out = torch.cat(parts, 1)
         assert out.shape[1] == TOTAL_ACTION_LOGITS
         return out
+
+
+class TracedScript:
+    """The script for one row, recorded as one call (as sim/reflex.TracedReflex): a few hundred small steps took the live player 5 ms a decision."""
+
+    def __init__(self, script: WindowTeacher, obs_dim: int) -> None:
+        self.script, mem = script, script._mem[0]
+        script.guide[:] = True
+        names = lambda o: [k for k, v in vars(o).items() if isinstance(v, torch.Tensor)]  # noqa: E731
+        self.own, self.mem = names(script), names(mem)
+
+        def call(obs, mask, prev, *state):
+            for o, k, v in zip([script] * len(self.own) + [mem] * len(self.mem), self.own + self.mem, state):
+                setattr(o, k, v)
+            out = script.act(obs, obs, mask, prev)
+            return (out, script.force(mask, out), *(getattr(script, k) for k in self.own))
+
+        now, n = self._state(), mem.n
+        with torch.no_grad():
+            args = torch.zeros(n, obs_dim), torch.ones(n, TOTAL_ACTION_LOGITS, dtype=torch.bool), torch.zeros(n, len(_HEAD_SLICES), dtype=torch.int64)
+            self._call = torch.jit.trace(call, (*args, *now), check_trace=False)
+            self._keep(now)
+            for _ in range(5):  # (it is compiled in its first calls, which take a second)
+                self._call(*args, *now)
+
+    def _state(self) -> list:
+        return [getattr(self.script, k) for k in self.own] + [getattr(self.script._mem[0], k) for k in self.mem]
+
+    def _keep(self, state) -> None:
+        for o, k, v in zip([self.script] * len(self.own) + [self.script._mem[0]] * len(self.mem), self.own + self.mem, state):
+            setattr(o, k, v)
+
+    def reset(self, rows: torch.Tensor) -> None:
+        self.script.reset(rows)
+
+    def observe(self, *a) -> None:
+        self.script.observe(*a)
+
+    @torch.inference_mode()
+    def act(self, obs: torch.Tensor, mask: torch.Tensor, prev: torch.Tensor) -> tuple:
+        """-> ([n, heads] what it would do, -1 = no opinion; the action mask with only that left where it is legal)."""
+        label, forced, *state = self._call(obs, mask, prev, *self._state())
+        self._keep(state)
+        return label, forced

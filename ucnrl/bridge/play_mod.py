@@ -419,7 +419,7 @@ def main() -> None:
     p.add_argument("--device", type=str, default="cpu", choices=["cpu", "cuda"])
     p.add_argument("--no-preview", action="store_true", help="No HUD window (console line only)")
     p.add_argument("--script", action="store_true",
-                   help="A test of the simulator, not of the network: agents/windows.py plays, on the same inputs (needs memory version 8)")
+                   help="agents/windows.py plays, on the same inputs, as in tools/probes/copy_eval.py: the network only fills in what it leaves open (needs memory version 8)")
     p.add_argument("--no-memory", action="store_true", help="Read nothing from the game's memory: the time from the clock on the screen, the player's own switches "
                    "from his inputs (own.py), everything else by --eyes, --hud, --coins, --body, --button and --hear")
     p.add_argument("--own-shadow", action="store_true", help="Play with the memory and check beside it what a player without it would think (own.py)")
@@ -456,8 +456,8 @@ def main() -> None:
     mem = PublicMemory(1, "cpu", version=policy.mem_version) if policy.mem_version > 0 else None
     script = None
     if args.script:
-        from ucnrl.agents.windows import WindowTeacher
-        script = WindowTeacher(mem, "cpu", fast=bool((ckpt.get("cfg") or {}).get("fall_acts", False)))
+        from ucnrl.agents.windows import TracedScript, WindowTeacher
+        script = TracedScript(WindowTeacher(mem, "cpu", fast=bool((ckpt.get("cfg") or {}).get("fall_acts", False))), policy.obs_dim)
     cfg = ckpt.get("cfg") or {}
     early_clicks = int(cfg.get("early_clicks", 0))  # the actuator the policy trained on
     flip_light, fall_acts = bool(cfg.get("flip_light", False)), bool(cfg.get("fall_acts", False))
@@ -997,13 +997,11 @@ def main() -> None:
                         mask_np[0, M_FLASH_ON] = False
                 if reflex is not None:
                     mask_np = reflex.restrict(torch.from_numpy(obs_np), torch.from_numpy(mask_np)).numpy()
+                left_open = torch.from_numpy(mask_np) if script is None else script.act(torch.from_numpy(obs_np), torch.from_numpy(mask_np), prev_act.cpu())[1]
                 with torch.no_grad():
-                    acts, h_a = policy.act_only(torch.from_numpy(obs_np).to(device), torch.from_numpy(mask_np).to(device),
+                    acts, h_a = policy.act_only(torch.from_numpy(obs_np).to(device), left_open.to(device),
                                                 prev_act, h_a, prev_done, deterministic=det)
-                if script is not None:
-                    want = script.act(torch.from_numpy(obs_np), torch.from_numpy(obs_np), torch.from_numpy(mask_np), prev_act.cpu()).to(device)
-                    acts = torch.where(want >= 0, want.to(acts.dtype), acts)
-                if own is not None and mem is not None and int(mem.ai[0]) <= 40 and 0.0 < own.body.air < 60.0 and not bool(mem.late_xor()[1][0]):  # (not where the air runs down on purpose)
+                if script is None and own is not None and mem is not None and int(mem.ai[0]) <= 40 and 0.0 < own.body.air < 60.0 and not bool(mem.late_xor()[1][0]):  # (not where the air runs down on purpose)
                     # Out of air is out of everything, and 5 of 16 nights at 20 ended that way: the network's S stayed likely and never the likeliest (0.13 for 240 loops with all
                     # doors shut, 101.2 s, session 108). So with 6 s left he raises the screen once everything is shut, and renews the air
                     if st.mon_ready_down and mask_np[0, M_MON + K.MACT_TOGGLE_MON] and all(own.body.shut(k) for k in "ADWF"):

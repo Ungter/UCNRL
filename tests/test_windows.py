@@ -37,3 +37,42 @@ def test_the_teacher_gets_the_death_coin_used_by_25_s() -> None:
         teacher.observe(true, act, info, torch.zeros_like(done))
     assert float((~done).float().mean()) > 0.85, [K.CHAR_NAMES[c] for c in info["death_cause"].tolist() if c >= 0]
     assert float((true[~done, 16] > 0.5).float().mean()) > 0.3  # (without Ballora and the crawlers at the shut vent it is often two coins short)
+
+
+def test_the_script_recorded_for_the_live_player_does_what_the_plain_one_does() -> None:
+    from ucnrl.agents.windows import TracedScript, WindowTeacher
+    from ucnrl.sim.cohort_env import CohortEnv
+
+    n = 96
+    ai = torch.tensor([10, 20, 45, 50, 70, 77], dtype=torch.int32, device="cuda").repeat_interleave(n // 6).unsqueeze(1).expand(n, 50).contiguous()
+    env = CohortEnv(SimConfig(num_envs=n, frame_skip=1, device="cuda", enable_xor=True, auto_reset=False, mouse_travel_frames=3, action_delay_frames=0, action_delay_max=2, seed=6, public_memory=True,
+                              mem_version=14, early_clicks=3, mask_blind=1, cam_static=True, flip_light=True, fall_acts=True, mask_pointer=2, hear_model=True, see_model=True), [(0, n, {})], ai)
+    plain = WindowTeacher(env.mem, "cuda", fast=True)
+    plain.guide[:] = True
+    obs, _, mask = env.reset()
+    from ucnrl.sim.public_memory import PublicMemory
+
+    mem = PublicMemory(n, "cpu", version=14)
+    mem.set_ai(ai.cpu())
+    traced = TracedScript(WindowTeacher(mem, "cpu", fast=True), obs.shape[1])
+    prev, none = torch.zeros((n, 10), dtype=torch.long, device="cuda"), torch.zeros(n, dtype=torch.bool, device="cuda")
+    said = 0
+    for f in range(900):
+        for k, v in vars(env.mem).items():
+            if isinstance(v, torch.Tensor):
+                getattr(mem, k).copy_(v)
+        label = plain.act(obs, obs, mask, prev)
+        forced = plain.force(mask, label)
+        a, b = traced.act(obs.cpu(), mask.cpu(), prev.cpu())
+        assert torch.equal(a, label.cpu()) and torch.equal(b, forced.cpu()), f
+        said += int((a > 0).sum())
+        act = torch.where(label >= 0, label, 0)
+        legal = torch.stack([forced[torch.arange(n), s + act[:, h]] for h, (s, _) in enumerate(_HEAD_SLICES)], 1)
+        prev = torch.where(legal, act, 0)
+        obs, _, mask, _, _, info = env.step(prev)
+        for k, v in vars(env.mem).items():
+            if isinstance(v, torch.Tensor):
+                getattr(mem, k).copy_(v)
+        plain.observe(obs, prev, info, none)
+        traced.observe(obs.cpu(), prev.cpu(), {}, none.cpu())
+    assert said > 10000
