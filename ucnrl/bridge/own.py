@@ -262,6 +262,7 @@ class Body:
         self.no_light_until, self.no_doors_until = 0, 0  # BB and JJ in the room
         self.dark = False  # the power is out
         self.raised_at, self.lowered_at, self.reset_at = -999, -999, 0
+        self.spent = -999  # loop of the last click that may have cost coins without being booked: in the shop, or on Rockstar Freddy's button
         self.coins, self.up_at = 0, -999  # ... and the loop in which the screen came up last
         self.helpy = False  # he sits on the desk (above AI 40 after every raise)
         self.laid = False  # Nightmare BB was lit since the last raise
@@ -444,8 +445,10 @@ class Body:
             self.helpy, self.coins = False, self.coins + 1  # #171
             return "helpy"
         if not self.was_up and not self.dark:
+            if 1615 <= self.x + self.pan <= 1780 and 410 <= self.y <= 470:
+                self.spent = self.loop
             if "freddy" in self.there and self.coins >= 5 and 1615 <= self.x + self.pan <= 1780 and 410 <= self.y <= 470:
-                self.coins, self.done["freddy"] = self.coins - 5, self.loop
+                self.coins, self.done["freddy"], self.spent = self.coins - 5, self.loop, -999
                 return "paid"
             if "baby" in self.there and abs(self.x - (953 - 0.8 * self.pan)) <= 70 and abs(self.y - 822) <= 60:
                 self.done["baby"] = self.loop
@@ -487,11 +490,13 @@ class Body:
         if near(DEATH_COIN, 52, 52) and self.coin == 1 and self.cam in COIN_CAMS:
             self.coin = 2
             return "used"
+        if self.cam == 7:
+            self.spent = self.loop
         at = 1202.0 - (self.pan if self.loop - self.up_at <= 1 else cam_pan(self.loop))
         if self.cam == 7 and self.coin == 0 and abs(self.y - 744) <= 24 and abs(self.x - at) <= 64:
             self.pressed["buy"] = self.loop
             if self.coins >= 10:
-                self.coin, self.coins = 1, self.coins - 10
+                self.coin, self.coins, self.spent = 1, self.coins - 10, -999
                 return "bought"
         return None
 
@@ -932,6 +937,7 @@ class OwnReader:
         self.sharp = False
         self.fixes: List[Tuple[int, str]] = []
         self.did: List[str] = []
+        self._raw, self._odd = -1, 0  # coins as the picture has them; since which loop it says so
         self._read, self._paid = 0, -99  # coins as last read; loop of the last click that changed them
 
     # ---- what the controller sends ---------------------------------------------------------------------------------------------------------------
@@ -1028,6 +1034,25 @@ class OwnReader:
 
     _zero = 0  # loop in which the screen last showed some power
 
+    def _coins(self, raw: int) -> int:
+        """Coins only go when they are spent: all 324 falls in sessions 103 to 117 had a purchase or a payment right before. So a number of one digit that falls without it has lost its first
+        one: 24 was read as 4 and then told for 2,500 loops, and Rockstar Freddy, who asked all the while, was not paid (246.3 s at 45, session 117). Over the counts as they were told in those
+        nights 24,900 loops were off by three and more, with this 6,500, and none newly wrong."""
+        b = self.body
+        if raw != self._raw:
+            self._raw, self._odd = raw, b.loop
+        if b.coins < 10 or raw >= b.coins - 1:
+            return raw
+        due = (b.coins, b.coins - 5, b.coins - 10) if 0 <= b.loop - b.spent <= 120 else (b.coins,)
+        fits = lambda x: any(0 <= x - e <= 3 for e in due)  # noqa: E731
+        if fits(raw):
+            b.spent = -999
+        elif raw < 10:
+            return next((raw + k for k in (40, 30, 20, 10) if fits(raw + k)), raw)
+        elif b.loop - self._odd < 600:  # both digits are there, and one of them is wrong (19 read as 10)
+            return b.coins
+        return raw
+
     def know(self, numbers, fresh: bool) -> None:
         """Power, coins and temperature as they are known from the screen. ``fresh``: the newest picture shows the coins, so that is what there is."""
         b = self.body
@@ -1036,7 +1061,7 @@ class OwnReader:
         # Chica behind the left one (259.5 s at 20, session 109)
         self._zero = b.loop if numbers[0] > 0 or b.loop < self._zero else self._zero
         b.dark = numbers[0] <= 0 and b.loop - self._zero >= 28
-        read = int(numbers[1])
+        read = self._coins(int(numbers[1]))
         if b.coin == 0 and read <= b.coins - 8 and b.loop - b.pressed.get("buy", -9999) < 600:  # ten coins are gone, and he had aimed at the Death Coin
             b.coin = 1
         if read != self._read or fresh and b.loop - self._paid > 25:

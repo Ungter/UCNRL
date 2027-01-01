@@ -472,6 +472,30 @@ def test_only_light_that_surely_hits_a_standing_nightmare_bb_lays_him_down() -> 
         assert b.laid == laid, (ai, there, pan)
 
 
+def test_a_coin_count_that_lost_a_digit_is_put_right() -> None:
+    r = OwnReader(_Eyes(), 45, lambda: (0, 0, 1280, 720))
+    b = r.body
+
+    def told(*reads, loop: int = 12000) -> list:
+        out = []
+        for k, v in enumerate(reads):
+            b.loop = loop + 60 * k
+            r.know((50.0, v, 60.0, 0.0), True)
+            out.append(b.coins)
+        return out
+
+    b.coins, r._read = 24, 24
+    assert told(4, 4, 5, 6) == [24, 24, 25, 26] and told(19, 19, loop=13000) == [26, 26]
+    b.coins, r._read = 11, 11
+    assert told(1, 2, loop=14000) == [11, 12]
+    b.spent = 15000  # a plushie for ten
+    assert told(2, 3, loop=15010) == [2, 3]
+    b.coins, r._read, b.spent = 28, 28, 16000
+    assert told(3, 4, loop=16010) == [23, 24]  # five are gone, and the digit too
+    b.coins = r._read = 9
+    assert told(4, loop=17000) == [4]  # below ten there is none to lose
+
+
 def test_ten_coins_that_are_gone_were_the_death_coin() -> None:
     r = OwnReader(_Eyes(), 70, lambda: (0, 0, 1280, 720))
     r.body.loop, r.body.coins, r._read = 1400, 9, 9  # (one more than that had been missed)
