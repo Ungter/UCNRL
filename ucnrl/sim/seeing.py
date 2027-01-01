@@ -1,6 +1,6 @@
 """What the eyes make of the picture (perception/live.py), for training: a few frames late, with gaps, sometimes wrong.
 
-Like hearing.py, for what can only be seen. The table comes from the eyes' own errors on recorded nights they were not trained on
+Like hearing.py, for what can only be seen. The table comes from what the live player was told in nights he played, beside the game's memory
 (tools/probes/eye_errors.py). Only the actor gets this; the critic keeps the truth.
 """
 
@@ -48,21 +48,18 @@ CLICKS: Dict[int, int] = {88: 20 + OFF_OMC_CATCH, 89: 20 + OFF_CLICK_HELPY, 90: 
 
 
 class SeeingModel:
-    """``table``: slot -> [delay from, to (frames), share of sights not noticed at first, chance per frame to lose sight, mean gap (frames), false
-    alarms per frame, their mean length (frames), their value]."""
+    """``table``: slot -> [delay from, to (frames from the game's state to the player), share of sights not noticed at first, chance per frame to lose sight,
+    mean gap (frames), false alarms per frame, their mean length (frames), their value, frames for which it is still told when it has gone]."""
 
-    # Frames from the game's state to the eyes' answer, on top of the table. The game shows its pictures one frame late, but four in the
-    # first seconds of a night and on some whole nights (live sessions 26-33, 2026-12-24).
-    LATE, SLOW = 4.0, 7.5
-    SLOW_NIGHTS, SLOW_START = 0.3, 420
+    COINS_LATE = (1.0, 4.0)  # frames until a new coin count is read (851 of them, sessions 111 and 112: 1 / 2 / 3, 10 / 50 / 90 %)
     # The game steps twice in a row while it draws, most of all with the screen up in a night's first seconds: the player gets no say in
     # the second step (share of steps, live sessions 28-33)
     STUTTER, STUTTER_START, START = 0.02, 0.23, 480
     RETRY = 15.0  # who isn't noticed at first is noticed later, after so many more frames on average (Nightmare BB, 100 recorded sights)
 
-    # Live, with the mask off, 3 of 28 toys were seen more than 50 frames after they had come into sight (57, 99 and 166; AI 1 to 40, 2026-12-28). That is too few for a
-    # shape: one visit in ten, evenly between 50 and 170 frames, the same for both
-    TOYS, TOYS_LATE, TOYS_TAIL = (61, 63), 0.1, (50.0, 170.0)
+    # Live 78 of 573 visits of the toys were told of more than 50 frames after they had come into sight, or not at all before the mask sent them away (sessions 103 to
+    # 112). When the others would have been told isn't known: evenly between 50 and 170 frames, the same for both
+    TOYS, TOYS_LATE, TOYS_TAIL = (61, 63), 0.14, (50.0, 170.0)
 
     FADE_IN = 125  # frames until the night's picture is bright enough for the numbers, and frames of Phantom BB's scare over them
     SCARED = 50
@@ -72,7 +69,7 @@ class SeeingModel:
         table = table or {int(k): v for k, v in json.loads(TABLE.read_text(encoding="utf-8"))["slots"].items()}
         self.slots = torch.tensor(list(table), device=dev)
         cols = torch.tensor([[float(q) for q in v] for v in table.values()], device=dev).T
-        self.lo, self.hi, self.p_miss, self.p_gap, self.gap_len, self.p_false, self.false_len, self.value = cols
+        self.lo, self.hi, self.p_miss, self.p_gap, self.gap_len, self.p_false, self.false_len, self.value, self.tail = cols
         self.toys = torch.tensor([int(k) in self.TOYS for k in table], device=dev)
         if rough:  # (SimConfig.stir)
             self.p_false, self.false_len = self.p_false.clamp(min=2e-4), self.false_len.clamp(min=6.0)
@@ -82,9 +79,9 @@ class SeeingModel:
         self.click_act = torch.tensor([a for _, a in known], device=dev, dtype=torch.long)
         z = lambda dt=torch.float32: torch.zeros((n, len(table)), dtype=dt, device=dev)  # noqa: E731
         self.age, self.delay, self.missed, self.gap, self.wrong = z(), z(), z(torch.bool), z(), z()
-        self.shown = z()
+        self.shown, self.last, self.stays = z(), z(), z()  # what is told; what was last told rightly, and for how many frames that is still told
         self.coins, self.coins_t = torch.zeros(n, device=dev), torch.zeros(n, device=dev)  # the coin count as last read; frames it has been wrong
-        self.late = torch.full((n,), self.LATE, device=dev)
+        self.coins_wait = torch.full((n,), self.COINS_LATE[1], device=dev)
         self.skip = torch.zeros(n, dtype=torch.bool, device=dev)
         self.held = torch.zeros((n, NUM_ACTION_HEADS), dtype=torch.int64, device=dev)
         self.covered = torch.zeros(n, dtype=torch.bool, device=dev)
@@ -94,9 +91,7 @@ class SeeingModel:
         """The simulator's observations after a frame -> what the actor gets. ``new_night``: rows that show a night's first frame."""
         if new_night is not None:
             keep = (~new_night).float().unsqueeze(1)
-            self.age, self.gap, self.wrong = self.age * keep, self.gap * keep, self.wrong * keep
-            slow = torch.rand(len(obs), device=obs.device) < self.SLOW_NIGHTS
-            self.late = torch.where(new_night, torch.where(slow, self.SLOW, self.LATE), self.late)
+            self.age, self.gap, self.wrong, self.stays = self.age * keep, self.gap * keep, self.wrong * keep, self.stays * keep
             self.held = self.held * (~new_night).unsqueeze(1)
             self.coins, self.coins_t = torch.where(new_night, obs[:, COINS].float(), self.coins), self.coins_t * (~new_night)
         start_up = (obs[:, 0] * NIGHT_FRAMES < self.START) & (obs[:, 41] < 0.5)
@@ -107,8 +102,7 @@ class SeeingModel:
         r = torch.rand((6, *x.shape), device=x.device)
         length = -torch.log(r[4].clamp(min=1e-6))  # exponential, mean 1
         start = on & (self.age < 0.5)
-        late = torch.where(obs[:, 0] * NIGHT_FRAMES < self.SLOW_START, self.SLOW, self.late).unsqueeze(1)
-        self.delay = torch.where(start, late + self.lo + r[0] * (self.hi - self.lo), self.delay)
+        self.delay = torch.where(start, self.lo + r[0] * (self.hi - self.lo), self.delay)
         self.missed = torch.where(start, r[1] < self.p_miss, self.missed & ((r[5] >= 1.0 / self.RETRY) | (self.slots == PBB)))  # (Phantom BB's scare never is: 104 of 104)
         # (the top of the same draw whose bottom says who isn't noticed at first: nobody is both, and every other cue keeps its random numbers)
         tail = (r[1] - (1.0 - self.TOYS_LATE)) / self.TOYS_LATE
@@ -117,12 +111,17 @@ class SeeingModel:
         noticed = on & (self.age > self.delay) & (~self.missed)
         self.gap = torch.where(noticed & (self.gap <= 0.0) & (r[2] < self.p_gap), 1.0 + length * self.gap_len, (self.gap - 1.0).clamp(min=0.0))
         self.wrong = torch.where((~on) & (self.wrong <= 0.0) & (r[3] < self.p_false), 1.0 + length * self.false_len, (self.wrong - 1.0).clamp(min=0.0))
-        self.coins_t = torch.where((obs[:, COINS] - self.coins).abs() > 1e-4, self.coins_t + 1.0, 0.0)
+        off = (obs[:, COINS] - self.coins).abs() > 1e-4
+        self.coins_wait = torch.where(off & (self.coins_t < 0.5), self.COINS_LATE[0] + r[0, :, 0] * (self.COINS_LATE[1] - self.COINS_LATE[0]), self.coins_wait)
+        self.coins_t = torch.where(off, self.coins_t + 1.0, 0.0)
         dark = obs[:, 0] * NIGHT_FRAMES < self.FADE_IN
         if self.scare_col >= 0:
             dark = dark | (on[:, self.scare_col] & (self.age[:, self.scare_col] < self.SCARED))
-        self.coins = torch.where((self.coins_t > late[:, 0] + 1.0) & ~dark, obs[:, COINS].float(), self.coins)  # two pictures have to agree
-        self.shown = torch.where(noticed & (self.gap <= 0.0), x, torch.where((~on) & (self.wrong > 0.0), self.value, 0.0))
+        self.coins = torch.where((self.coins_t > self.coins_wait) & ~dark, obs[:, COINS].float(), self.coins)
+        seen = noticed & (self.gap <= 0.0)
+        self.last = torch.where(seen, x, self.last)
+        self.stays = torch.where(seen, self.tail + 1.0, (self.stays - 1.0).clamp(min=0.0))
+        self.shown = torch.where(seen, x, torch.where((~on) & (self.stays > 0.0), self.last, torch.where((~on) & (self.wrong > 0.0), self.value, 0.0)))
         return self.now(obs)
 
     @torch.no_grad()

@@ -9,7 +9,7 @@ from ucnrl.sim.seeing import SeeingModel
 
 
 def test_the_figurine_is_not_made_out_in_the_dark() -> None:
-    m, o = SeeingModel(1, "cpu", {59: [0, 1, 0.0, 0.0, 1, 0.0, 1, 1.0]}), torch.zeros(1, 148)
+    m, o = SeeingModel(1, "cpu", {59: [0, 1, 0.0, 0.0, 1, 0.0, 1, 1.0, 0]}), torch.zeros(1, 148)
     o[0, 59] = o[0, 106] = 1.0
     assert not any(float(m.step(o)[0, 59]) for _ in range(50))
     o[0, 106] = 0.0
@@ -21,7 +21,7 @@ def test_the_figurine_is_not_made_out_in_the_dark() -> None:
 def test_a_step_without_a_say_clicks_nothing_and_keeps_the_switches() -> None:
     torch.manual_seed(2)
     n = 3000
-    m, o = SeeingModel(n, "cpu", {89: [0, 1, 0.0, 0.0, 1, 0.0, 1, 1.0]}), torch.zeros(n, 148)
+    m, o = SeeingModel(n, "cpu", {89: [0, 1, 0.0, 0.0, 1, 0.0, 1, 1.0, 0]}), torch.zeros(n, 148)
     m.step(o, torch.ones(n, dtype=torch.bool))  # the screen is up in the first seconds
     a = torch.ones((n, NUM_ACTION_HEADS), dtype=torch.int64)
     m.skip[:] = False
@@ -36,16 +36,16 @@ def test_a_step_without_a_say_clicks_nothing_and_keeps_the_switches() -> None:
 
 
 def test_the_coins_are_read_some_frames_late() -> None:
-    m, o = SeeingModel(1, "cpu", {89: [0, 1, 0.0, 0.0, 1, 0.0, 1, 1.0]}), torch.zeros(1, 148)
+    m, o = SeeingModel(1, "cpu", {89: [0, 1, 0.0, 0.0, 1, 0.0, 1, 1.0, 0]}), torch.zeros(1, 148)
     o[0, 0], o[0, 41] = 0.5, 1.0
     m.step(o, torch.ones(1, dtype=torch.bool))
     o[0, 14] = 5 / 50
     seen = [round(float(m.step(o)[0, 14]) * 50) for _ in range(12)]
-    assert seen[:4] == [0] * 4 and seen[-1] == 5 and seen == sorted(seen)
+    assert seen[0] == 0 and seen[4] == 5 and seen == sorted(seen)
 
 
 def test_the_coins_are_not_read_while_the_night_fades_in_or_phantom_bb_covers_them() -> None:
-    m, o = SeeingModel(1, "cpu", {83: [0, 1, 0.0, 0.0, 1, 0.0, 1, 1.0]}), torch.zeros(1, 148)
+    m, o = SeeingModel(1, "cpu", {83: [0, 1, 0.0, 0.0, 1, 0.0, 1, 1.0, 0]}), torch.zeros(1, 148)
     m.step(o, torch.ones(1, dtype=torch.bool))
     o[0, 14] = 1 / 50
     assert not any(float(m.step(o)[0, 14]) for _ in range(40))  # the first two seconds are black
@@ -57,7 +57,7 @@ def test_the_coins_are_not_read_while_the_night_fades_in_or_phantom_bb_covers_th
 
 
 def test_bonnet_can_only_be_clicked_when_he_was_heard() -> None:
-    m, o = SeeingModel(1, "cpu", {89: [0, 1, 0.0, 0.0, 1, 0.0, 1, 1.0]}), torch.zeros(1, 148)
+    m, o = SeeingModel(1, "cpu", {89: [0, 1, 0.0, 0.0, 1, 0.0, 1, 1.0, 0]}), torch.zeros(1, 148)
     legal = torch.ones(1, TOTAL_ACTION_LOGITS, dtype=torch.bool)
     legal[0, 20 + OFF_TYPE_LOL] = False
     assert not m.clicks(o, legal)[0, 20 + OFF_CLICK_BONNET]
@@ -69,7 +69,7 @@ def test_bonnet_can_only_be_clicked_when_he_was_heard() -> None:
 
 def test_who_is_missed_at_first_is_noticed_later() -> None:
     torch.manual_seed(1)
-    m, o = SeeingModel(2000, "cpu", {89: [0, 1, 1.0, 0.0, 1, 0.0, 1, 1.0]}), torch.zeros(2000, 148)
+    m, o = SeeingModel(2000, "cpu", {89: [0, 1, 1.0, 0.0, 1, 0.0, 1, 1.0, 0]}), torch.zeros(2000, 148)
     o[:, 89], o[:, 0] = 1.0, 0.5
     share = [float((m.step(o)[:, 89] > 0).float().mean()) for _ in range(60)]
     assert share[4] < 0.35 and 0.55 < share[14] < 0.72 and share[59] > 0.96
@@ -78,7 +78,7 @@ def test_who_is_missed_at_first_is_noticed_later() -> None:
 def test_sights_come_late_with_gaps_and_unnoticed_things_cannot_be_clicked() -> None:
     torch.manual_seed(0)
     n = 4000
-    m = SeeingModel(n, "cpu", {89: [3, 9, 0.2, 0.02, 5, 0.0, 1, 1.0], 87: [0, 1, 0.0, 0.0, 1, 0.01, 4, 1.0]})
+    m = SeeingModel(n, "cpu", {89: [3, 9, 0.2, 0.02, 5, 0.0, 1, 1.0, 2], 87: [0, 1, 0.0, 0.0, 1, 0.01, 4, 1.0, 0]})
     m.RETRY = 1e9  # what is missed stays missed here
     o, legal = torch.rand(n, 148) * 0.0, torch.zeros(n, TOTAL_ACTION_LOGITS, dtype=torch.bool)
     seen, clicks = [], []
@@ -93,12 +93,13 @@ def test_sights_come_late_with_gaps_and_unnoticed_things_cannot_be_clicked() -> 
         seen.append(y[:, [89, 87]])
         clicks.append(m.clicks(x, k)[:, 20 + OFF_CLICK_HELPY])
     s, c = torch.stack(seen), torch.stack(clicks)
-    assert torch.equal(c, s[:, :, 0] > 0)
+    assert torch.equal(c[:100], s[:100, :, 0] > 0) and not c[100:].any()
     got = (s[:, :, 0] > 0).any(0)
     first = (s[:, :, 0] > 0).float().argmax(0)[got]
-    assert abs(float(got.float().mean()) - 0.8) < 0.02 and int(first.min()) >= 29 and int(first.median()) <= 35  # the first seconds are the slow ones
+    assert abs(float(got.float().mean()) - 0.8) < 0.02 and int(first.min()) == 23 and int(first.median()) in (25, 26)
     share = (s[60:100, got, 0] > 0).float().mean()
-    assert 0.8 < float(share) < 0.95 and not s[100:, :, 0].any()  # gaps of about five frames in fifty
+    assert 0.8 < float(share) < 0.95  # gaps of about five frames in fifty
+    assert s[101, got, 0].float().mean() > 0.8 and not s[102:, :, 0].any()  # and for two frames he is still told when he has gone
     assert 0.02 < float((s[:, :, 1] > 0).float().mean()) < 0.08  # false alarms
     k = legal.clone()
     k[:, 20 + OFF_CLICK_HELPY] = k[:, 20 + OFF_TYPE_LOL] = True
