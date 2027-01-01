@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import torch
 
-from ucnrl.sim.constants import NUM_ACTION_HEADS, OFF_CLICK_BONNET, OFF_CLICK_HELPY, OFF_TYPE_LOL, TOTAL_ACTION_LOGITS
+from ucnrl.sim.constants import NUM_ACTION_HEADS, OFF_CLICK_BONNET, OFF_CLICK_HELPY, OFF_PAY_ROCKSTAR_FREDDY, OFF_TYPE_LOL, TOTAL_ACTION_LOGITS
 from ucnrl.sim.seeing import SeeingModel
 
 
@@ -16,6 +16,20 @@ def test_the_figurine_is_not_made_out_in_the_dark() -> None:
     assert [float(m.step(o)[0, 59]) for _ in range(12)][-1] == 1.0
     o[0, 106] = 1.0
     assert all(float(m.step(o)[0, 59]) for _ in range(50))  # seen before: it stays
+
+
+def test_rockstar_freddy_is_not_told_of_under_the_raised_screen() -> None:
+    m, o = SeeingModel(1, "cpu", {90: [2, 3, 0.0, 0.0, 1, 0.0, 1, 1.0, 5], 88: [0, 1, 0.0, 0.0, 1, 0.0, 1, 1.0, 0]}), torch.zeros(1, 148)
+    legal = torch.ones(1, TOTAL_ACTION_LOGITS, dtype=torch.bool)
+    legal[0, 20 + OFF_TYPE_LOL] = False
+    o[0, 90] = o[0, 88] = 1.0
+    up = [m.step(o) for _ in range(40)]
+    assert not any(float(x[0, 90]) for x in up) and float(up[-1][0, 88]) == 1.0  # who can be seen on any screen is
+    o[0, 41] = 1.0  # he has been there for long, but he is seen from now on
+    assert [float(m.step(o)[0, 90]) for _ in range(6)] == [0.0, 0.0, 1.0, 1.0, 1.0, 1.0]
+    assert m.clicks(o, legal)[0, 20 + OFF_PAY_ROCKSTAR_FREDDY]
+    o[0, 41] = 0.0
+    assert not float(m.step(o)[0, 90])  # gone at once behind the screen
 
 
 def test_a_step_without_a_say_clicks_nothing_and_keeps_the_switches() -> None:

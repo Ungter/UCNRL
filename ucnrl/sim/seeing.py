@@ -30,13 +30,21 @@ from ucnrl.sim.constants import (
     OFF_TYPE_LOL,
 )
 
-COINS, FIGURINE, PBB, NBB, DARK = 14, 59, 83, 87, 106
+COINS, DESK, FIGURINE, PBB, NBB, DARK = 14, 41, 59, 83, 87, 106
+# The simulator has Rockstar Freddy and the crate in its observations under the raised screen as well, where they begin nine times of ten, and there the player can't be told of them: he was on 4
+# and 0 % of the loops, at the free desk on 86 and 95 (sessions 111 to 115). Every other sight begins where it can be seen
+ROCKSTAR_FREDDY, CRATE = 90, 98
 CLICK_HEADS = 8  # from this one on (office, monitor) an action is a click or a key press, before it a switch position
 
 
 def hidden(slots: torch.Tensor, obs: torch.Tensor) -> torch.Tensor:
     """[n, slots] what can't be made out although the simulator shows it: Foxy's figurine in RXQ's darkness."""
     return (obs[:, DARK] > 0.5).unsqueeze(1) & (slots == FIGURINE)
+
+
+def beneath(slots: torch.Tensor, obs: torch.Tensor) -> torch.Tensor:
+    """[n, slots] what the screen covers although the simulator shows it."""
+    return (obs[:, DESK] < 0.5).unsqueeze(1) & ((slots == ROCKSTAR_FREDDY) | (slots == CRATE))
 
 
 TABLE = Path(__file__).with_name("eye_errors.json")
@@ -48,7 +56,7 @@ CLICKS: Dict[int, int] = {88: 20 + OFF_OMC_CATCH, 89: 20 + OFF_CLICK_HELPY, 90: 
 
 
 class SeeingModel:
-    """``table``: slot -> [delay from, to (frames from the game's state to the player), share of sights not noticed at first, chance per frame to lose sight,
+    """``table``: slot -> [delay from, to (frames from the first one in which it could be seen to the player), share of sights not noticed at first, chance per frame to lose sight,
     mean gap (frames), false alarms per frame, their mean length (frames), their value, frames for which it is still told when it has gone]."""
 
     COINS_LATE = (1.0, 4.0)  # frames until a new coin count is read (851 of them, sessions 111 and 112: 1 / 2 / 3, 10 / 50 / 90 %)
@@ -98,7 +106,8 @@ class SeeingModel:
         self.skip = torch.rand(len(obs), device=obs.device) < torch.where(start_up, self.STUTTER_START, self.STUTTER)
         x = obs.index_select(1, self.slots).float()
         on = x > 0.02
-        on = on & ~(hidden(self.slots, obs) & (self.shown <= 0.0))  # who was noticed before stays noticed
+        under = beneath(self.slots, obs)
+        on = on & ~(hidden(self.slots, obs) & (self.shown <= 0.0)) & ~under  # who was noticed before stays noticed in the dark, but not under the screen
         r = torch.rand((6, *x.shape), device=x.device)
         length = -torch.log(r[4].clamp(min=1e-6))  # exponential, mean 1
         start = on & (self.age < 0.5)
@@ -120,8 +129,8 @@ class SeeingModel:
         self.coins = torch.where((self.coins_t > self.coins_wait) & ~dark, obs[:, COINS].float(), self.coins)
         seen = noticed & (self.gap <= 0.0)
         self.last = torch.where(seen, x, self.last)
-        self.stays = torch.where(seen, self.tail + 1.0, (self.stays - 1.0).clamp(min=0.0))
-        self.shown = torch.where(seen, x, torch.where((~on) & (self.stays > 0.0), self.last, torch.where((~on) & (self.wrong > 0.0), self.value, 0.0)))
+        self.stays = torch.where(seen, self.tail + 1.0, (self.stays - 1.0).clamp(min=0.0)) * ~under
+        self.shown = torch.where(seen, x, torch.where((~on) & (self.stays > 0.0), self.last, torch.where((~on) & (self.wrong > 0.0) & ~under, self.value, 0.0)))
         return self.now(obs)
 
     @torch.no_grad()

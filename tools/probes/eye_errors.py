@@ -1,6 +1,6 @@
 """How late, how often and how wrongly the player is told of each sight: what he was given in nights he has played (collect.py), loop by loop, beside the game's memory.
 
-    python tools/probes/eye_errors.py recordings/session111 recordings/session112
+    python tools/probes/eye_errors.py recordings/session111 recordings/session112 recordings/session113 recordings/session115
 
 Writes ucnrl/sim/eye_errors.json, the table of ucnrl/sim/seeing.py. The nights must be new to the vision network.
 """
@@ -22,7 +22,7 @@ from ucnrl.bridge.ucn_state import build_obs, decode_state
 from ucnrl.perception.data import VISION_SLOTS
 from ucnrl.perception.live import STEPS
 from ucnrl.perception.train import SLOT_NAMES
-from ucnrl.sim.seeing import TABLE, hidden
+from ucnrl.sim.seeing import TABLE, beneath, hidden
 
 HEARD = (77, 81, 105, 108)  # in hearing.py: the ears report these better
 SLOTS = [k for k in VISUAL_CUES if k in VISION_SLOTS and k not in HEARD]
@@ -60,7 +60,8 @@ def told(folder: Path) -> tuple:
 def count(folder: Path) -> tuple:
     torch.set_num_threads(1)
     loop, truth, rows = told(folder)
-    behind = hidden(torch.tensor(SLOTS), torch.from_numpy(truth)).numpy()  # seeing.py has a rule for that: neither right nor wrong
+    slots, game = torch.tensor(SLOTS), torch.from_numpy(truth)
+    behind = (hidden(slots, game) | beneath(slots, game)).numpy()  # seeing.py has rules for that: neither right nor wrong, and a sight begins when it can be seen
     out = {}
     for j, k in enumerate(SLOTS):
         on, a = (truth[:, k] > 0.02) & ~behind[:, j], (rows[:, k] > 0.02) & ~behind[:, j]
@@ -89,7 +90,7 @@ def main() -> None:
     nights = [p.parent for d in sys.argv[1:] for p in sorted(Path(d).glob("*/manifest.json"))]
     P = defaultdict(lambda: dict(n=0, never=0, delay=[], shown=0, gaps=0, gap=0, off=0, false=0, false_len=0, long=0, tail=[]))
     steps = 0
-    with Pool(6) as pool:
+    with Pool(5) as pool:
         for name, n, got in pool.imap(count, nights):
             steps += n
             for k, q in got.items():
