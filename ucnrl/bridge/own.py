@@ -52,6 +52,9 @@ HELPY = {0: (1017, 449), 1: (1022, 490), 2: (1030, 322), 3: (636, 338)}  # where
 VIEW_LEFT, VIEW_RIGHT = ((831, 10), (454, 15), (234, 15)), ((1085, 10), (1485, 15), (1695, 15))  # beyond each column the view turns faster (#5-#10)
 MASK_LOOPS = 9
 FADED_IN = 52  # the view turns from the loop behind this one on (#24-#25): 61 of 64 nights (with 53 it was 40 px off from the start)
+# Without air the picture goes black (of 500, 1 every 6 loops), and the network goes on saying where the view is: below 20 it moved a right one by 20 to 90 px 11 times of 13, and the pointer came
+# to rest on Nightmarionne (258.5 s at 77, session 116; 269.9 s at 60, session 115). Below 12 nothing that is seen counts, as in training (sim/seeing.py)
+DIM_AIR, BLACK_AIR = 20.0, 12.0
 # When the game reads its inputs for loop L, against L / 60 s after the night began: 0.15 to 0.35 loops earlier (13 recorded nights)
 READS = 0.30
 POINTS = 0.20  # ... and where the pointer is (Nightmarionne's 38,000 recorded hits)
@@ -643,7 +646,7 @@ class Body:
         # The view follows from the pointer to the pixel, and the network misreads it on one picture in ten, for a second at a time: only a long and steady
         # disagreement counts. (With seven pictures it was "put right" wrongly every few seconds, and the pointer rested 80 px beside its safe spot)
         x, sure = seen["pan"]
-        if sure > 0.8 and steady and self.loop - self.metered_at > 300 and now[2] == OPEN and max(p[5] for p in near) - min(p[5] for p in near) < 5:  # (through the mask it misreads it for seconds)
+        if sure > 0.8 and steady and self.air >= DIM_AIR and self.loop - self.metered_at > 300 and now[2] == OPEN and max(p[5] for p in near) - min(p[5] for p in near) < 5:  # (through the mask it misreads it for seconds)
             self.off.append(x - now[5] if min(x, now[5]) < 540.0 else 0.0)  # (at the right end the network reads up to 20 px too little)
             off = sorted(self.off)[len(self.off) // 2]
             if len(self.off) == self.off.maxlen and abs(off) > 30.0 and max(self.off) - min(self.off) < 25.0:
@@ -692,8 +695,15 @@ class Body:
         self.air_looks.clear()
         return True
 
+    @property
+    def black(self) -> bool:
+        """So little air is left that the picture shows nothing, and the eyes invent things."""
+        return self.air < BLACK_AIR
+
     def measured(self, at: float, pan: float, margin: float) -> str:
         """The pan as measured in the picture of this moment, in loops (perception/pan.py), puts the view right. -> what was changed."""
+        if self.air < DIM_AIR:
+            return ""
         off = self._off_at_rest(int(round(at)), pan, margin) or self._off_in_turns(at, pan, margin)
         if not off:
             return ""
@@ -1056,7 +1066,7 @@ class OwnReader:
         b.fishing(bool(seen[88] > 0.5), not (seen[96] > 0.5 or since <= SCARED or self.ghost or self.flash))
         # The eyes are a few loops late: right behind a raise they still show the screen, and he was thought to have faded while the pointer went over him in
         # every raise of the coin chain (killed at 24.7 s, 2026-12-27)
-        if b.screen == DOWN and since > 40 and b.loop - b.lowered_at > MON_FLIP_FRAMES + 8:
+        if b.screen == DOWN and since > 40 and b.loop - b.lowered_at > MON_FLIP_FRAMES + 8 and not b.black:  # (in a black picture he can't be seen, which doesn't mean that he isn't there)
             b.him.see(float(seen[86]), covered)
         place = b.him.place
         self.face = (place, max(float(seen[86]), 0.1 if place else 0.0))  # (a scare hides him, but not from who remembers)

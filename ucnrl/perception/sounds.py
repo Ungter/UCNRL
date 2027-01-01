@@ -311,6 +311,8 @@ class Heard:
     # Of these, what nobody can see. (Chica's pots, 103, are too quiet at the desk to be heard: always 0.)
     ONLY = (69, 70, 71, 72, 73, 75, 76, 77, 81, 95, 102, 103, 104)
 
+    LATEST = 55  # loops behind a 14 s tick until which Ballora has to have been heard for the first time
+
     def __init__(self, samples: Optional[Dict[str, np.ndarray]] = None, level: int = 20) -> None:
         self.samples = samples or bank()
         self.level = level  # of the roster: some stays depend on it
@@ -325,6 +327,7 @@ class Heard:
         self.shut = {k: 0.0 for k in (69, 70, 71, 72, 75, 76)}  # seconds the right door has been shut while he was there
         self.past: List[Dict[str, np.ndarray]] = []
         self.ballora = [0.0, 0.0]  # frames of her approach on each side
+        self.came = False  # she has been heard since the last 14 s tick
         self.silent = 0.0  # seconds since her song was last heard there
         self.signs = 0  # pieces in a row in which it was heard: > 0 left, < 0 right
         self.gone = False  # she was sent away: nothing more until the next tick
@@ -381,7 +384,7 @@ class Heard:
         # says how near she is, and the ears only have to say that she comes and from where
         song, frames = g["CrumblingDreams"] / m, 60 * (self.began + now) % 840
         if frames < self.tick:
-            self.ballora, self.signs, self.gone = [0.0, 0.0], 0, False
+            self.ballora, self.signs, self.gone, self.came = [0.0, 0.0], 0, False, False
         self.tick, due = frames, min(1.0, max(0.0, (frames - 12) / 100))  # 12: half of the stretch that is measured
         i = int(song[1] > song[0])
         there = 18 <= frames < 170 and max(0.10, 0.4 * due) < song[i] < 1.6 * due + 0.15
@@ -389,8 +392,11 @@ class Heard:
         self.signs = 0 if not there else self.signs + sign if self.signs * sign >= 0 else sign
         # (a faint first piece can name the wrong ear: what is heard on the other side afterwards counts even when the first door has "sent her away".
         # It ended a night at 254.8 of 270 s at 50/70, 2026-12-26)
-        if self.ballora[i] <= 0 and (abs(self.signs) >= 2 and not self.gone or abs(self.signs) >= 3 and i != self.side):
-            self.ballora, self.side, self.gone = [0.0, 0.0], i, False
+        # Whoever hasn't heard her by now won't: 813 of 813 visits were told of 24 to 45 loops behind the tick. 26 of 42 false ones began later, 19 of the 42 under Afton's bangs,
+        # and one of those let go of the side vent two loops before he struck (30.1 s at 20, session 116)
+        late = frames > self.LATEST and not self.came
+        if self.ballora[i] <= 0 and not late and (abs(self.signs) >= 2 and not self.gone or abs(self.signs) >= 3 and i != self.side):
+            self.ballora, self.side, self.gone, self.came = [0.0, 0.0], i, False, True
             self.ballora[i], self.shut[71 + i], self.silent = 1.0, 0.0, 0.0
         for i, door in enumerate((left, right)):
             if self.ballora[i] > 0:

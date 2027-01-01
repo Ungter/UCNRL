@@ -419,6 +419,23 @@ def test_a_picture_that_stays_dark_undoes_a_reset() -> None:
     assert digits(img) > 200 and digits(img // 20) < 25
 
 
+def test_a_black_picture_moves_nothing() -> None:
+    for air, moves in ((300.0, True), (19.0, False), (0.0, False)):
+        b = Body(77)
+        for _ in range(100):
+            b.step()
+        b.air, b.pan = air, 560.0
+        b.past = collections.deque(((*p[:5], 560.0, p[6]) for p in b.past), maxlen=b.past.maxlen)
+        said = []
+        for _ in range(12):
+            b.step()
+            b.pan = 560.0 if not said else b.pan
+            said += [x for x in [b.measured(b.loop - 2, 500.0, 1.0)] if x]
+        assert bool(said) == moves, air
+    b.air = 11.0
+    assert b.black
+
+
 def test_an_empty_music_box_and_a_refused_mask_tell_of_the_air() -> None:
     b = Body(60)
     _run(b, 60, {})

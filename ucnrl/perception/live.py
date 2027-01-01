@@ -304,14 +304,18 @@ class Eyes(Outpost):
         """[11] is there a coin on each of its spots; zeros while the picture doesn't show the camera the player is on yet."""
         return self.out[153:164] if self.reading.view else np.zeros(11, np.float32)
 
-    def cues(self, heard: np.ndarray, slots: Tuple[int, ...], **own) -> np.ndarray:
+    def cues(self, heard: np.ndarray, slots: Tuple[int, ...], black: bool = False, **own) -> np.ndarray:
         """[148] with slots 59-146 filled in; a cue in ``slots`` counts when it is seen or ``heard`` (``sounds.Ears``, or game memory).
-        ``own``: see ``Reading.update``."""
+        ``own``: see ``Reading.update``. ``black``: without air the picture shows nothing. The eyes saw Phantom Freddy there on 39 % of the loops without him, Springtrap on 23 (sessions 111 to
+        115): then only what is heard counts, and the ad."""
         self.board[IN][4:6] = own["pan"], own["desk"]  # where the closer look has to go, and whether it is needed
         seen = self.out[:148]
         if self.office and own["desk"]:  # the eyes don't take a rare office for the desk, and then nothing that they see there counted (killed at 6 s, 2026-12-28)
             seen = seen.copy()
             seen[41] = 1.0
+        if black:
+            seen = seen.copy()
+            seen[[k for k in range(FIRST, LAST + 1) if k != 96]] = 0.0
         v = self.reading.update(seen, xor=bool(heard[105] > 0.5), **own)
         freddles = float(v[84])  # those in the picture; the ears hear all of them, and the network learned with the eyes' number
         v[list(slots)] = np.maximum(v[list(slots)], heard[list(slots)])
@@ -320,7 +324,7 @@ class Eyes(Outpost):
         rosy = float(self.board[OWN][29]) if shown and not own["mask"] and self.board[OWN][18] else 0.0
         if self.crossing.update(own["loop"], float(seen[108]) if shown else 0.0, rosy, bool(heard[108] > 0.5)):
             v[108] = 1.0
-        v[84] = freddles
+        v[84] = freddles if not black else float(heard[84])
         v[90] = float(v[90] > 0.4)  # Rockstar Freddy: seen, or heard and not gone yet
         v[:FIRST] = 0.0
         v[LAST + 1:] = 0.0

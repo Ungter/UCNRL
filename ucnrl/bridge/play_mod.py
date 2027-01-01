@@ -852,7 +852,7 @@ def main() -> None:
                             heard[0][90] = 0.0
                     if args.hud and not args.hud_shadow:
                         cue[0, 11] = min(1.0, max(0.0, (numbers[2] - 60.0) / 60.0))
-                    cue[0, SENSED] = senses.cues(*heard, stare=ears.stranger if ears is not None else None, loop=snap.loop, pan=float(snap.scroll_x),
+                    cue[0, SENSED] = senses.cues(*heard, black=own is not None and own.body.black, stare=ears.stranger if ears is not None else None, loop=snap.loop, pan=float(snap.scroll_x),
                                                  desk=st.mon_ready_down, mask=st.mask_raw != 0, light=bool(cue[0, 26]),
                                                  cam=(st.cam_id + 1 if st.on_cams else -1) if st.mon_ready_up else 0, static=st.static_a < K.STATIC_CLEAR)[SENSED]
                     if own is not None and mem is not None and int(mem.ai[0]) == 20 and bool(mem.seen_xor[0]):

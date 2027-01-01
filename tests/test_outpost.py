@@ -114,6 +114,18 @@ def test_a_picture_of_the_view_before_says_nothing_about_this_one() -> None:
     assert Reading().update(x, cam=0, **{**own, "desk": True})[121] == 0.0
 
 
+def test_nothing_is_seen_in_a_black_picture() -> None:
+    e = Eyes("no such file", "nor this one")
+    p, heard = np.zeros(148), np.zeros(148, np.float32)
+    p[[41, 59, 66, 74, 79, 84, 86, 96]] = 1.0, 0.9, 0.9, 0.9, 0.7, 0.8, 0.8, 0.9
+    heard[[73, 84, 108]] = 1.0, 0.4, 1.0
+    e.board[OUT][:148] = p
+    own = dict(stare=False, loop=900, pan=580.0, desk=True, mask=False, light=False, cam=0, static=False)
+    assert e.cues(heard, (73, 84, 108), **own)[[74, 79, 86]].all()
+    v = e.cues(heard, (73, 84, 108), black=True, **own)
+    assert [k for k in range(148) if v[k] > 0] == [73, 84, 96, 108] and abs(v[84] - 0.4) < 1e-6
+
+
 def test_eyes_and_ears_are_put_together() -> None:
     e = Eyes("no such file", "nor this one")  # never started: the board alone
     p, heard = np.zeros(148), np.zeros(148, np.float32)

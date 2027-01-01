@@ -80,6 +80,15 @@ def test_loops_are_measured_and_ballora_counts_on(game) -> None:
     assert not b[sec(16.9):].any()  # the door was shut for half a second
 
 
+def test_ballora_does_not_set_out_between_two_ticks(game) -> None:
+    raw, bank = game
+    song = lambda at: [("CrumblingDreams", at + k / 60, at + (k + 1) / 60, 0, min(1, (k + 60 * (at - 14)) / 100)) for k in range(0, 60, 1)]  # noqa: E731
+    _, v = _listen(bank, _night(raw, 17, [(0.5, "camera", 1, 1)], song(15.2)))
+    assert not v[:, 71:73].any()  # as loud as she would be by then, but nobody heard her come
+    _, v = _listen(bank, _night(raw, 17, [(0.5, "camera", 1, 1)], song(14.0)))
+    assert v[:, 72].any()
+
+
 def test_a_lost_packet_leaves_no_hole_in_time() -> None:
     x = np.random.default_rng(4).standard_normal((4800, 2)).astype(np.float32)
     got, until = [], None
