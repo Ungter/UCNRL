@@ -471,6 +471,14 @@ class Ears(Outpost):
         return bool(self.out[148])
 
 
+def unbroken(pcm: np.ndarray, t: float, until: Optional[float]) -> np.ndarray:
+    """A packet (48 kHz) that was played at ``t``, with silence in front of it for what was lost since ``until``. ``Loops`` counts samples: with 20 ms missing it measures Ballora's song a
+    wave beside its place, where it has the other sign, and so on the other side. Packets are 10 ms and come to the tenth of a millisecond; a busy processor loses some of them (up to 80 ms
+    at a time on 10 of 37 recorded nights). Ballora ended a night behind the right door while the ears swore to the left one (114.8 s at 45, session 113)."""
+    lost = 0.0 if until is None else t - until
+    return np.concatenate([np.zeros((round(lost * 48000), pcm.shape[1]), pcm.dtype), pcm]) if 0.005 < lost < 10.0 else pcm
+
+
 def listen(board: np.ndarray, pid: int, level: int) -> None:
     """The ears' process. IN: when the night began, the three doors, the night's level. OUT: the slots, and whether a stare is heard."""
     from ucnrl.bridge.process_audio import ProcessAudioCapture
@@ -490,7 +498,7 @@ def listen(board: np.ndarray, pid: int, level: int) -> None:
         new.clear()
         while sound:
             t, pcm = sound.popleft()
-            left = np.concatenate([left, third.push(pcm)])
+            left = np.concatenate([left, third.push(unbroken(pcm, t, until))])
             until = t + len(pcm) / 48000.0  # when the last of it was played
         if told_to_start_over(board, have) and until is not None:
             heard.level = int(board[IN][4]) or level

@@ -347,6 +347,29 @@ class Averted:
         return "Phantom Freddy did not scare, he is still there"
 
 
+class Stays:
+    """Golden Freddy goes with the next raise, and public memory counts him away with it. But he only takes notice of it when the screen has been down for a loop before (#165 to #167: F), and an S
+    that the game reads in the very loop in which the screen lands leaves him none: he sat there in plain sight, told of by the eyes, and the network, which goes by its memory where he comes
+    with every raise, did nothing until he jumped (20.7 s at 50 and 90.0 s at 40, session 113). With him put back into the memory it raises, or puts on the mask, at once (both nights replayed)."""
+
+    EVERY = 39  # from this level on he comes with every raise (#162, #163). Below, the memory can't know, in training neither, and the network goes by the eyes
+    LOOKS = 3  # steps in a row in which the eyes have him on the open desk
+
+    def __init__(self) -> None:
+        self.looks = 0
+
+    def reset(self) -> None:
+        self.looks = 0
+
+    def update(self, mem, seen: bool) -> str:
+        """``mem``: PublicMemory of one row, put right in place; ``seen``: the eyes see him, the screen is down and the mask isn't on its way. -> what was changed."""
+        self.looks = self.looks + 1 if seen else 0
+        if self.looks < self.LOOKS or bool(mem.gf[0]) or int(mem.ai[0]) < self.EVERY:
+            return ""
+        mem.gf[0] = True
+        return "Golden Freddy is still there"
+
+
 def has_death_coin(s: UCNSnapshot) -> Tuple[bool, bool]:
     """(owned, already spent) from the coin icon and the shop item (#1137-#1162)."""
     icon = s.alt("Dcoin", A)  # it comes with the next event after the one that takes the coins: a reading between the two showed neither (2 of 4 nights)

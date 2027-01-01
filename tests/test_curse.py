@@ -2,7 +2,7 @@
 
 import torch
 
-from ucnrl.bridge.cues import Averted, Curse
+from ucnrl.bridge.cues import Averted, Curse, Stays
 from ucnrl.sim.constants import NUM_ACTION_HEADS, PF_SCARE_FRAMES
 from ucnrl.sim.public_memory import PublicMemory
 
@@ -16,6 +16,17 @@ def test_cam05_under_bonnies_figurine_curses_the_cameras_for_a_time_that_the_lev
     assert c.update(1410, False, 0.1, 20) == (False, False)
     c.reset()
     assert c.update(100, True, 0.0, 45) == (False, False) and c.update(100, True, 0.0, 20)[0]  # too early to know whose it is
+
+
+def test_golden_freddy_who_stayed_through_a_raise_is_put_back_into_the_memory() -> None:
+    from types import SimpleNamespace
+
+    def told(ai: int, seen: str) -> list:
+        s, mem = Stays(), SimpleNamespace(gf=[False], ai=[ai])
+        return [i for i, c in enumerate(seen) if s.update(mem, c == "x")] + [mem.gf[0]]
+
+    assert told(50, "..xx.xxxx") == [7, True]  # three looks in a row, and said once
+    assert told(40, "xxx") == [2, True] and told(20, "xxxxxx") == [False]  # below 39 he may not come at all: as in training
 
 
 def test_a_scare_of_phantom_freddy_that_did_not_come_is_noticed() -> None:

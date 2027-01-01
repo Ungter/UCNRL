@@ -46,7 +46,7 @@ from ucnrl.bridge.controller import (
     view_speed,
 )
 from ucnrl.bridge.coords import DEFAULT_CALIB_PATH, SKIP_BTN_TPL_PATH, load_points
-from ucnrl.bridge.cues import CUE_ACTIVES, CUE_DETAIL, Averted, Curse, Jaws, Unheard, has_death_coin, memory_cues, memory_mask, memory_targets, nightmarionne_place
+from ucnrl.bridge.cues import CUE_ACTIVES, CUE_DETAIL, Averted, Curse, Jaws, Stays, Unheard, has_death_coin, memory_cues, memory_mask, memory_targets, nightmarionne_place
 from ucnrl.bridge.own import cam_pan
 from ucnrl.bridge.recorder import roster_of
 from ucnrl.bridge.ucn_memory import UCNMemoryReader, find_game_pid, raise_priority
@@ -600,7 +600,7 @@ def main() -> None:
     look_pos = 0  # the sims' pointer place between rest (0) and the left (-) / right (+) edge, in frames of travel
     finder, warmth, warm_loop = CoinFinder(), Thermometer(), 0
     rang, mutes = False, 0  # a call is heard; steps in which its button was clicked
-    rang_at, curse, averted, jaws, unheard = -9999, Curse(), Averted(), Jaws(), Unheard()
+    rang_at, curse, averted, jaws, unheard, stays = -9999, Curse(), Averted(), Jaws(), Unheard(), Stays()
     paying = (-9999, 0, 10 ** 9)  # Rockstar Freddy: when he was last offered coins, how many there were, and when he had them
     box_out = 0  # looks (two a step) for which the music box, as counted, has been empty
     heated = asked = -9999  # when the heater was last on, and when Rockstar Freddy last asked for his coins
@@ -666,6 +666,7 @@ def main() -> None:
         paying = (-9999, 0, 10 ** 9)
         curse.reset()
         averted.reset()
+        stays.reset()
         jaws.reset()
         unheard.reset()
         look_pos, ad_skipped = 0, (-1, 0)
@@ -958,8 +959,7 @@ def main() -> None:
                         mem.observe(obs_t, prev_act.cpu(), snap.loop - mem_loop, landed=landed_t,
                                     busy=torch.tensor([pointer_busy(st)]))
                         if own is not None and mem.version >= 8:
-                            wrong = averted.update(mem, float(obs_np[0, 79]))
-                            if wrong:
+                            for wrong in filter(None, (averted.update(mem, float(obs_np[0, 79])), stays.update(mem, bool(obs_np[0, 66] > 0.5 and obs_np[0, 41] > 0.5 and obs_np[0, 24] < 0.5)))):
                                 print(f"\n[OWN] loop {snap.loop}: {wrong}", flush=True)
                         if script is not None:
                             script.observe(obs_t, prev_act.cpu(), {}, torch.zeros(1, dtype=torch.bool))

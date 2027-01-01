@@ -80,6 +80,17 @@ def test_loops_are_measured_and_ballora_counts_on(game) -> None:
     assert not b[sec(16.9):].any()  # the door was shut for half a second
 
 
+def test_a_lost_packet_leaves_no_hole_in_time() -> None:
+    x = np.random.default_rng(4).standard_normal((4800, 2)).astype(np.float32)
+    got, until = [], None
+    for i in (0, 1, 2, 5, 6, 7, 8, 9):  # packets of 10 ms, two are lost
+        p, t = x[480 * i:480 * (i + 1)], 7.0 + 0.01 * i + 0.0004 * (i % 2)
+        got.append(S.unbroken(p, t, until))
+        until = t + 0.01
+    y = np.concatenate(got)
+    assert abs(len(y) - 4800) < 48 and not y[1440:1440 + 900].any() and np.array_equal(y[-1920:], x[-1920:])
+
+
 def test_piecewise_resampling_equals_the_whole(game) -> None:
     x = np.random.default_rng(3).standard_normal((48000, 2)).astype(np.float32)
     x = np.stack([np.convolve(x[:, k], np.hanning(31) / 15, "same") for k in range(2)], 1).astype(np.float32)
