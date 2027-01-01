@@ -61,9 +61,9 @@ ROOT = Path(__file__).resolve().parents[2]
 BEST = dict(ckpt=str(ROOT / "checkpoints/live/v58_100.pt"), state="senses", hear=True, eyes=str(ROOT / "checkpoints/live/eyes_v5.pt"), width=1280,
             extra=f"--hud {ROOT / 'checkpoints/perception/hud_v1/latest.pt'} --coins {ROOT / 'checkpoints/perception/coins_v1/latest.pt'}")
 # ... and in UCN Unlocked with everybody at any one level from 1 to 77: one network of 3.2 million weights, a copy of agents/windows.py, with nothing read from the game's memory
-# (11 of 24 at 20 on 2026-12-31; in the corrected simulator 69 % over ten levels, 20 53 %, 77 50 %). One network sees everything (perception/fused.py); the older ones are still
+# (16 of 30 over all levels on 2027-01-01, 7 of 13 at 20; in the simulator 74 % over ten levels, 20 69 %, 77 49 %). One network sees everything (perception/fused.py); the older ones are still
 # named in ``extra`` because the player asks for them, but not loaded
-BEST_ALL = dict(BEST, ckpt=str(ROOT / "checkpoints/live/u37_400.pt"), stochastic=False, eyes=str(ROOT / "checkpoints/live/fused_v1.pt"), extra=BEST["extra"] + " --no-memory")
+BEST_ALL = dict(BEST, ckpt=str(ROOT / "checkpoints/live/u43.pt"), stochastic=False, eyes=str(ROOT / "checkpoints/live/fused_v1.pt"), extra=BEST["extra"] + " --no-memory")
 LEVEL = ROOT / ".cache" / "level.txt"  # the highest AI level of the night that is being started
 OVER = LEVEL.with_suffix(".over")  # exists from the end of a night until the next one is set up: the player keeps his hands off (own.OwnReader.quiet)
 BEFORE = ROOT / ".cache" / "game_before_bot.json"  # the game's volume and width before the bot changed them, until they are put back
