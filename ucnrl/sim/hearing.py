@@ -2,7 +2,8 @@
 
 The simulator gives every audible slot from its first to its last frame. The matched filters need a part of the sample first, and
 the game's rules only say later that somebody is gone. The figures are from 14 recorded nights (35 minutes, 2026-12-24), those of Ballora,
-Afton, Ennard, Molten Freddy, XOR and Bonnet from what the live player was told in sessions 101 to 112 (51 to 468 visits of each).
+Afton, Ennard, Molten Freddy, XOR and Bonnet from what the live player was told in sessions 101 to 112 (51 to 468 visits of each);
+all looked at again in sessions 111 to 115 (52 nights, 2027-01-01).
 Only the actor gets this; the critic keeps the truth.
 """
 
@@ -19,14 +20,15 @@ EARS = {
     # of 179 (twice they named the wrong side first: sounds.py corrects that now)
     71: (21, 30, 0.0005, 3), 72: (22, 30, 0.0005, 3),  # Ballora, left and right
     73: (20, 24, 0.005, 11),                          # Afton
-    75: (38, 43, 0.12, 3), 76: (57, 62, 0.17, 3),     # Ennard, Molten Freddy
+    75: (38, 43, 0.06, 3), 76: (57, 62, 0.12, 3),     # Ennard, Molten Freddy: 7 of 134 and 16 of 146 visits never heard
     77: (75, 90, 0.02, 12), 81: (15, 26, 0.02, 12),   # Mangle, Phantom Mangle
-    95: (60, 190, 0.05, 60),                          # Music Man: the time between his cymbals
-    105: (30, 36, 0.02, 11), 108: (22, 28, 0.02, 4),   # XOR, Bonnet: both can be seen, but the ears are better at it
+    95: (25, 280, 0.05, 130),                         # Music Man: the time between his cymbals (only 19 times)
+    105: (30, 36, 0.02, 11), 108: (22, 28, 0.02, 25),  # XOR, Bonnet: both can be seen, but the ears are better at it
+    # He is told of until his nose has been heard, 25 frames behind the click that sends him away (62 times, sessions 111 to 115).
     # Bonnet: 2 of 100 recorded visits not heard since a faint voice counts on his 5 s tick (sessions 33-40, 2026-12-25); both were silent
     # That a call goes on after its button has gone (102) is never told: live the ears believed it for 20 s after every muted call
     102: (0, 1, 1.0, 0), 103: (0, 1, 1.0, 0),         # Chica's pots are too quiet at the desk
-    104: (45, 150, 0.05, 1),                          # the music box has run out
+    104: (158, 176, 0.05, 1),                         # the music box has run out 160 to 174 frames before (12 times)
 }
 FALSE = {71: (0.15 / 3600.0, 0.25), 72: (0.15 / 3600.0, 0.25),  # wrongly heard: per frame, and the value; Ballora's approaches on a side
          77: (1.0 / 1200.0, 1.0)}  # Mangle in the room (9 times in the 255 s of a night at 50/70, 2026-12-26)
