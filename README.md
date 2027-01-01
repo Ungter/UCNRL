@@ -4,7 +4,7 @@ A bot that learns to play *Ultimate Custom Night* with all 50 characters on, fro
 
 ## Results
 
-**Real game:** at least one night won at 50/1, 50/5, 50/10, 50/15, 50/20, 50/32, 50/40, 50/45, 50/50, 50/60, 50/70 and 50/77 without reading the game's state from memory. The current bot won 8 of its 13 nights, 5 of 6 at 50/20.
+**Real game:** at least one night won at 50/1, 50/5, 50/10, 50/15, 50/20, 50/32, 50/40, 50/45, 50/50, 50/60, 50/70 and 50/77 without reading the game's state from memory. The current bot won 9 of its 15 nights, 5 of 7 at 50/20.
 
 **Simulator,** one network for every level:
 
