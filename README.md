@@ -4,13 +4,13 @@ A bot that learns to play *Ultimate Custom Night* with all 50 characters on, fro
 
 ## Results
 
-**Real game:** at least one night won at 50/1, 50/5, 50/10, 50/20, 50/32, 50/45, 50/70 and 50/77 without reading the game's state from memory. At 50/20 the current bot won 11 of its last 24 nights.
+**Real game:** at least one night won at 50/1, 50/5, 50/10, 50/15, 50/20, 50/32, 50/40, 50/45, 50/50, 50/60, 50/70 and 50/77 without reading the game's state from memory. The current bot won 8 of its 13 nights, 5 of 6 at 50/20.
 
 **Simulator,** one network for every level:
 
 | Everyone at AI | 5 | 10 | 20 | 32 | 40 | 45 | 50 | 60 | 70 | 77 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Nights won | 93 % | 90 % | 52 % | 82 % | 74 % | 75 % | 64 % | 63 % | 50 % | 48 % |
+| Nights won | 95 % | 96 % | 70 % | 90 % | 78 % | 85 % | 66 % | 65 % | 61 % | 54 % |
 
 50/20 is harder than its neighbours because exactly 10,000 points bring out XOR and six more characters.
 
