@@ -48,7 +48,28 @@ own keys -> state tracker ---+
 - The CUDA simulator needs the CUDA toolkit and, on Windows, Visual Studio's compiler: `python -m ucnrl.sim.build_cuda`
 - Playing, recording and filming work on Windows only and need `pip install opencv-python scipy soundfile av dxcam comtypes psutil pywin32 torchvision`
 
-**Not in this repository:** trained weights, recordings, and anything taken out of the game. To play live you need your own copy of the game, its sound samples in `decomp/ucn_1033/sounds`, and networks you have trained yourself. Some scripts and defaults still assume that the project is in `F:\UCNRL`.
+To play live you also need your own copy of the game: Steam's, or for AI above 20 *UCN Unlocked* as `unlocked/Ultimate_Custom_Night_Unlocked_v114.exe`. Some scripts and defaults still assume that the project is in `F:\UCNRL`.
+
+## Downloads
+
+The trained networks, the data and the sound samples are in a [collection on Hugging Face](https://huggingface.co/collections/jungter/ucnrl-a-bot-for-ultimate-custom-night-6b3813436021dab3b68685ad):
+
+| Repository | Contents |
+|---|---|
+| [ucnrl-u44](https://huggingface.co/jungter/ucnrl-u44) | The player, one network for every level |
+| [ucnrl-fused-v1](https://huggingface.co/jungter/ucnrl-fused-v1) | The vision network |
+| [ucnrl-sounds](https://huggingface.co/datasets/jungter/ucnrl-sounds) | The game's samples that the hearing compares with |
+| [ucnrl-vision](https://huggingface.co/datasets/jungter/ucnrl-vision) | Labelled pictures for training the vision network |
+| [ucnrl-recordings](https://huggingface.co/datasets/jungter/ucnrl-recordings) | 764 recorded nights: video, sound, game state, inputs |
+
+The first three are what the bot needs to play, about 190 MB. In the project folder:
+
+```
+pip install -U huggingface_hub
+hf download jungter/ucnrl-u44 u44.pt --local-dir checkpoints/live
+hf download jungter/ucnrl-fused-v1 fused_v1.pt --local-dir checkpoints/live
+hf download jungter/ucnrl-sounds --repo-type dataset --include "*.wav" --local-dir decomp/ucn_1033/sounds
+```
 
 ## Use
 
