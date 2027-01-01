@@ -612,3 +612,109 @@ def test_v10_counts_the_toys_the_camera_and_the_shut_doors() -> None:
     m.frame[:] = 3900
     assert m.features()[:, 83].tolist() == [1.0, 0.0]
 
+
+def _desk(m: PublicMemory, scr: int, k: int, foxy: bool = False, mask: bool = False, dark: bool = False, dolls: bool = False) -> None:
+    o = torch.zeros(1, SIM_OBS_DIM)
+    o[0, 41 + scr] = o[0, 45] = o[0, 48] = 1.0
+    o[0, 59], o[0, 24], o[0, 25], o[0, 106], o[0, 109] = float(foxy), float(mask), float(mask), float(dark), float(dolls)
+    for _ in range(k):
+        m.observe(o, _cmd())
+
+
+def _v14(ai: int = 20) -> PublicMemory:
+    m = PublicMemory(1, "cpu", version=14)
+    m.set_ai(ai)
+    m.reset()
+    m.observe(_obs())
+    return m
+
+
+def test_v14_waits_for_the_eyes_before_it_says_bonnie() -> None:
+    m = _v14()
+    _desk(m, 0, 200, foxy=True)
+    f = m.features()[0]
+    assert f.shape[0] == 108 and f[102] > 0.99 and f[103] == 1 and f[107] == 0
+    _desk(m, 1, 13), _desk(m, 2, 5), _desk(m, 3, 13)
+    before = float(m.features()[0, 102])
+    _desk(m, 0, 3)  # the eyes may not have made it out yet
+    f = m.features()[0]
+    assert f[103] == 1 and 0.2 < f[102] < before and f[4] == 0  # (the older input says Bonnie at once)
+    _desk(m, 0, 60)
+    f = m.features()[0]
+    assert f[103] == 0 and f[102] < 0.1 and f[107] == 0
+
+
+def test_v14_a_gap_of_the_eyes_is_no_swap() -> None:
+    m = _v14()
+    _desk(m, 0, 100, foxy=True)
+    _desk(m, 0, 4)
+    assert m.features()[0, 102] > 0.5 and m.features()[0, 103] == 1
+    _desk(m, 0, 1, foxy=True)
+    assert m.features()[0, 102] > 0.95
+
+
+@pytest.mark.parametrize("dolls, waits", [(False, 600), (True, 460)])
+def test_v14_a_ripe_figurine_turns_with_the_lowering_seen_or_not(dolls: bool, waits: int) -> None:
+    m = _v14()
+    _desk(m, 0, 60)
+    _desk(m, 0, waits - 60 + 1, mask=True, dolls=dolls)
+    f = m.features()[0]
+    assert f[103] == 0 and f[106] == 1 and abs(float(f[105]) - min(waits + 1, 600) / 600) < 1e-6
+    _desk(m, 1, 13, dolls=dolls), _desk(m, 2, 1, dolls=dolls), _desk(m, 3, 1, dolls=dolls)
+    f = m.features()[0]
+    assert f[103] == 1 and f[102] > 0.6 and f[104] == 0 and f[106] == 0
+    _desk(m, 3, 12, dolls=dolls), _desk(m, 0, 200, mask=True, dolls=dolls)
+    assert m.features()[0, 103] == 1 and m.features()[0, 104] == 1  # behind the mask nothing says otherwise
+
+
+def test_v14_what_nobody_can_see_says_nothing() -> None:
+    for blind in ("mask", "dark", "dolls"):
+        m = _v14()
+        _desk(m, 0, 100, foxy=True)
+        was = float(m.features()[0, 102])
+        _desk(m, 0, 200, **{blind: True})
+        assert m.features()[0, 103] == 1 and abs(float(m.features()[0, 102]) - was) < 1e-4, blind
+        assert abs(float(m.features()[0, 107]) - 200 / 600) < 0.02, blind
+
+
+def test_v14_changes_no_older_input_and_a_reset_or_a_second_look_changes_nothing() -> None:
+    old, new = PublicMemory(1, "cpu", version=13), _v14()
+    old.set_ai(20), old.reset(), old.observe(_obs())
+    gen = torch.Generator().manual_seed(5)
+    scr = 0
+    for _ in range(120):
+        scr = (scr + 1) % 4
+        for m in (old, new):
+            state = gen.get_state() if m is old else state  # noqa: F821
+            gen.set_state(state)
+            k, a = int(torch.randint(1, 160 if scr == 0 else 14, (1,), generator=gen)), torch.rand(4, generator=gen) < 0.3
+            _desk(m, scr, k, *(bool(x) for x in a))
+        assert torch.equal(old.features()[0], new.features()[0, :102])
+    _desk(new, 0, 1)
+    f = new.features()
+    o = torch.zeros(1, SIM_OBS_DIM)
+    o[0, 41] = o[0, 45] = o[0, 48] = 1.0
+    new.observe(o)
+    assert torch.equal(f[:, 102:], new.features()[:, 102:])
+    new.reset()
+    assert new.features()[0, 102:].tolist() == [0.5, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+
+def test_v13_checkpoint_of_a_network_for_all_levels_warm_starts_exactly_into_v14() -> None:
+    from ucnrl.agents.policy import load_weights
+    from ucnrl.sim.public_memory import MEM_DIMS, V7_FROM
+
+    def net(v: int) -> AsymmetricRecurrentActorCritic:
+        return AsymmetricRecurrentActorCritic(obs_dim=SIM_OBS_DIM + MEM_DIMS[v], priv_dim=308 + MEM_DIMS[v] - V7_FROM, hidden_dim=32, mem_dim=MEM_DIMS[v], mem_version=v, by_level=True, notes=45)
+
+    torch.manual_seed(3)
+    a, b = net(13), net(14)
+    with torch.no_grad():
+        for n in (a.actor, a.critic):
+            n.level.weight.normal_(), n.more[-1].weight.normal_()
+    load_weights(b, a.state_dict())
+    more, acts, h = MEM_DIMS[14] - MEM_DIMS[13], torch.rand(6, a.n_logits), torch.randn(6, 32)
+    for x, na, nb in ((torch.rand(6, a.obs_dim), a.actor, b.actor), (torch.rand(6, a.priv_dim), a.critic, b.critic)):
+        ya, ha = na.step(torch.cat([x, acts], 1), h)
+        yb, hb = nb.step(torch.cat([x, torch.rand(6, more), acts], 1), h)
+        assert torch.allclose(ya, yb, atol=1e-5) and torch.allclose(ha, hb, atol=1e-5)

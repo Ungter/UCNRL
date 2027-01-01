@@ -19,7 +19,8 @@ lives longest, and stays with it: no Death Coin, no air, dead by 90 s. What work
 Below AI 50 the fish can be caught (C, over and over), so the monitor is free but for the times when that fails: ten coins are there after 7 to 20 s, the air is
 renewed when it is needed, and under Foxy's figurine a raise that turns around follows behind every two seconds of lowered screen until Bonnie's is back. Up
 to AI 40 Nightmare BB, Golden Freddy and Helpy don't come on every raise, and the eyes are too slow to say who did: the light goes on at pans where it only
-finds a Nightmare BB who stands, Helpy is clicked unseen, and the next raise sends Golden Freddy away whether he is there or not. XOR (50/20 only) is not in it.
+finds a Nightmare BB who stands, Helpy is clicked unseen, and the next raise sends Golden Freddy away whether he is there or not. XOR (50/20 only) brings
+Plushtrap: he is watched on CAM 06 before 65 s or, if XOR comes at 61 s or later, from 135 s on (PublicMemory.late_xor).
 
 ``act`` says what it would do in the present situation of every row, so it can both show a night (rows in ``guide`` do as it says) and correct the learner in
 his own. It speaks for the monitor always, for doors, mask, light and clicks only around a raise; -1 = no opinion. It sees the desk as the simulator
@@ -262,8 +263,14 @@ class WindowTeacher:
         # ended 15 of 72 nights with a late XOR)
         self.fled = self.fled | (see(120) & (st == UP) & (cam == 5))
         # He is gone, or there is no time left for him: CAM 02 is chosen in the same raise, because it has to be before 65 s, and until then the toys are met when they are seen
-        home = low & (ai == 20) & used & (cam == 5) & (f > 3000) & (f < 3900)
+        # (XOR at 61 s or later: 54.8 +- 2.7 % of these nights instead of none. The air is renewed right before he can kill, one more raise leaves CAM 06 on the screen, and it
+        # stays down until 135 s)
+        late_xor, quiet, last_air, parks, _ = mem.late_xor()
+        late_xor = late_xor & low
+        quiet, last_air, parks = (x & low & ~self.fled for x in (quiet, last_air, parks))
+        home = low & (ai == 20) & used & (cam == 5) & (((f > 3000) & (f < 3900)) | (late_xor & (f > 8100) & (f < 9290)))
         due20 = low & (ai == 20) & used & ~self.fled & (((f > 2900) & ~mem.seen_xor) | mem.seen_pt | (mem.seen_xor & (f - mem.xor_frame > 700))) & (f < torch.where(mem.seen_xor | mem.seen_pt, 3700, 3500))
+        due20 = (due20 & ~late_xor) | (late_xor & ~self.fled & (f >= mem.FREE_FROM - 16) & (f < mem.FREE_TO))
         watch = due20 & ((mem.seen_xor & (f - mem.xor_frame > 815)) | mem.seen_pt | ((f > 2900) & ~mem.seen_xor & ((st == UP) | (st == RISING) | (self.lowered > 200))))
         # The plushie that comes at 1 AM (from 65 s on a raise on another camera than CAM 02 is his) costs less than the stages that Foxy climbs behind it: with him bought
         # every raise under Foxy's figurine takes him back to the start until the next one comes at 3 AM
@@ -309,7 +316,7 @@ class WindowTeacher:
         breath = few & (f > 13500) & (juice <= 3.5) & (juice - 1.0 < 0.3 * (NIGHT_FRAMES - f) / 60.0) & (lasts < 2600)
         slot = slot & few & (f + lasts < NIGHT_FRAMES - 45)
         air = torch.where(free, (f > 400) & ~spree & (lasts < torch.where(low, torch.where((f > until) & (f < 3780) & (cam != 1) & ~got, 2300, torch.where(ai >= 39, 850, 600)), torch.where(sight, self.SPARE, torch.where((ai <= 41) & ~mid, 500, torch.where(few, torch.where((f > until) & (f < 3900) & (cam != 1), 1250, torch.where(slot, self.AIR, torch.where(f < 4300, 1000, 160))), torch.where(mid & used & (f > until) & (f < 3780), 2300, left + lock + 45)))))) & (f + lasts < torch.where(low, NIGHT_FRAMES - 90, NIGHT_FRAMES)) & (~fish | few | (lasts < torch.where(low, 250, 60))), air)
-        air = air | breath
+        air = ((air | breath) & ~quiet & ~parks) | last_air
         # Behind the coin chain, if Foxy is at stage 0: CAM 05 is chosen instead of CAM 02, and one more raise shows it as late as his first stage allows.
         # He then starts the next lock from nothing (#1101)
         behind = ~free & (k == 1) & (soon == 0) & (f > lock + 300) & used & self.bonnie & bool(self.fast)
@@ -327,6 +334,7 @@ class WindowTeacher:
         wrong = (cam != 1) & ~calm(f + MON_FLIP_FRAMES + 2)
         away = away | (~hunt & ~spree & ~waits5 & ~due20 & ~(cove & ((cam == 4) | (new & ~self.foxy))) & (cam != 1) & (((f >= 3840) & (f < 3872)) | ((f >= 8087) & (f < 9250)) | ((f >= 13487) & (f < 14650))))
         want = hunt | air | away | (cove & (cam == 4) & self.foxy & (self.lowered >= 100)) | (sight & ~low & used & (coins < 5) & (f < 6000))
+        want = (want & ~quiet) | parks
         # they need the mask, but not at once. Below 60 they come on AI / 60 of the ticks only, but whoever waits to see them is late (19 of 100 nights at
         # 50 with the errors of the eyes), so the mask goes on at every tick
         toys = mem.toy_in.amax(1) > 45
@@ -337,7 +345,8 @@ class WindowTeacher:
         here = (self.toy > 0) | (covered & (f > 800) & (lately > 30) & (lately < 200))
         # (while Plushtrap has to be watched they are met when they are seen: at 50/20 they come on one tick in three, and by count the mask was on from 57 to 63 s, the
         # watch stayed unfinished and he killed on the raise at 64 s, 23 of 288 nights)
-        here = torch.where((ai > self.SEEN) & ~due20 & ~home, toys | see(_TB) | see(_TC), here)
+        sighted = due20 | home | (late_xor & ~self.fled & (mem.xor_frame < 6700) & (f > 4990) & (f < 5400))  # (the last two raises have to get through)
+        here = torch.where((ai > self.SEEN) & ~sighted, toys | see(_TB) | see(_TC), here)
         toys = torch.where(low, here, toys)
         masked = on(_MASK) | on(_MASK_ON)
 
@@ -386,7 +395,7 @@ class WindowTeacher:
         shop = chain & quiet & ~short & (left > after + self.LONG) & unseen  # whoever raises the screen now, on whatever beat, goes for the Death Coin
         go_long = clear & shop & long_ok
         go_short = clear & want & (short | (~(chain & faded & (since < PBB_HIDE_FRAMES)) & ~(chain & ~faded & ~gf))) & short_ok & (left > after + 2) & settled & ~toys
-        must = (st == DOWN) & gf & ~(low & toys) & (t >= torch.where(sight & want & ~toys, 22, turn)) & (left > 0)
+        must = (st == DOWN) & gf & ~(low & toys) & (t >= torch.where(parks & ~toys, 50, torch.where(sight & want & ~toys, 22, turn))) & (left > 0)
         go = torch.where(gf, (go_long | go_short) & (t >= turn), go_long | go_short)
         # after a lock the figurine is ready to change with the next lowering, 96 times in 100: Foxy's goes, for a raise that counts as none
         swap = (st == DOWN) & self.foxy & ~want & ~masked & ~toys & (left > 2 * MON_FLIP_FRAMES) & (f - mem.drop_frame > 600)
@@ -403,7 +412,7 @@ class WindowTeacher:
         press = go | must | swap
         # (up again until the next tick of 5 or 13 s, on which Nightmare Fredbear, Nightmare, Withered and Rockstar Bonnie or Scrap Baby would come)
         # (Toy Freddy kills on every half second once his door has been open for long enough, 1 in 10: then the screen stays up between two of them)
-        half = low & self.lost8 & ~(watch & (mem.xor_frame > 2300))  # (after a late XOR there is no time for five short looks)
+        half = low & self.lost8 & ~(watch & (mem.xor_frame > 2300) & ~late_xor)  # (after a late XOR there is no time for five short looks)
         rooms = lambda x: torch.where(half, 30 - x % 30, torch.minimum(300 - x % 300, 780 - x % 780))  # noqa: E731
         room = lambda x: torch.where(nocoin & (x < 2540), torch.minimum(rooms(x), 2540 - x), rooms(x))  # noqa: E731
         fetch = clear & spree & settled & ~toys & (room(u) > torch.where(half, 25, 60)) & (room(u - 1) > 1) & (left > 0)
@@ -451,6 +460,7 @@ class WindowTeacher:
             aim = torch.where(chain & has & (cam == 5), MACT_USE_DEATH_COIN, torch.where(chain & ~has & (cam == 6), MACT_BUY_DEATH_COIN, aim))
         # (S for turning around has to be out well before the screen is up: in the last frame it lowers a raised one)
         # (and once it is out, by whatever thought of his own, he has to leave the monitor alone: a click behind it would let the screen come up)
+        aim = torch.where(parks, MACT_CAM_6, aim)
         turns = self.zero | mem.turned
         # (Nightmarionne's third place lies on the button of CAM 05: the pointer goes there late. Behind the click S would lower the screen before the
         # camera has changed, so it waits for the screen)
@@ -512,7 +522,7 @@ class WindowTeacher:
         there = torch.where(cove, cam == 4, cam == 1)
         mon = torch.where(self.both & (st == UP), torch.where(t > 14, MACT_TOGGLE_MON, torch.where(~there, torch.where(cove, MACT_CAM_5, MACT_CAM_2), torch.where(air | (~cove & (lasts < torch.where(few, 1250, 2300))), MACT_RESET_VENT, MACT_TOGGLE_MON))), mon)
 
-        mon = torch.where(home & (st == UP) & (self.fled | (f >= 3690)), MACT_CAM_2, mon)
+        mon = torch.where(home & (st == UP) & (self.fled | (f >= torch.where(late_xor, 9200, 3690))), MACT_CAM_2, mon)
 
         # The other heads. Usage counts squared and the music box alone takes nine tenths of the power, so everything else is on for as few frames
         # as will do: shut counts from the moment the key is pressed, and only the frames with the screen up have to be covered.
@@ -568,7 +578,7 @@ class WindowTeacher:
         # Every trip to the mask bar crosses one of Nightmarionne's places, and four in a short time are death if he stands there: if the other one is
         # about to come, the mask stays on
         near = torch.minimum(840 - f % 840, 900 - f % 900) <= 100
-        stays = torch.where(low & ((ai <= self.SEEN) | due20 | home), here, mem.toys | (on(_MASK) & near & (f > 800)))
+        stays = torch.where(low & ((ai <= self.SEEN) | sighted), here, mem.toys | (on(_MASK) & near & (f > 800)))
         # (while he is to be seen, a trip that can wait waits)
         ghosted = o[:, _NM] > 0.3
         stays = torch.where(on(_MASK), stays | (ghosted & ~(want & (left + soon < 420)) & (f > 800)), stays & (~ghosted | toys))
@@ -649,7 +659,7 @@ class WindowTeacher:
         jaws = obs[:, _JAWS]
         self.jaws = ((jaws > 0.2) | (self.jaws & ((jaws > 0.0) | (st != DOWN)))) & (mem.box > 8.0)
         ac = ac | self.jaws | (low & (warm > 84.0) & (mem.box > 25.0))
-        gen = (gen | (busy & ~ac & (mem.box > 24.0) & (o[:, _MUSIC_MAN] < 0.5))) & ~self.jaws
+        gen = (gen | (busy & ~ac & (mem.box > torch.where(low & (ai >= 20) & ((st == RISING) | (st == UP)), 12.0, 24.0)) & (o[:, _MUSIC_MAN] < 0.5))) & ~self.jaws
         tool = torch.where(ac, TOOL_POWER_AC, torch.where(gen, TOOL_POWER_GEN, torch.where(self.cool, TOOL_NONE, TOOL_GMB)))
         # Rockstar Freddy wants five coins; whoever hasn't got them turns the heater on until he goes
         asks = (obs[:, _PAY] > 0.5) & ~pays
@@ -662,6 +672,7 @@ class WindowTeacher:
         tool = torch.where(torch.where(sight, (self.heat > 0) & ~pays, asks), TOOL_HEATER, tool)
         # The heater takes Pigpatch, Mr. Hippo, Nedd Bear and Orville back to the top of the ducts before Plushtrap has to be watched
         warms = low & (ai == 20) & mem.seen_xor & ~self.fled & (f - mem.xor_frame > 640) & (f < 3700) & ((st == DOWN) | (st == RISING)) & (warm < 82.0) & (mem.box > 30.0)
+        warms = warms | (late_xor & ~self.fled & (f > 7930) & (f < 9000) & ((st == DOWN) | (st == RISING)) & (warm < 86.0) & (mem.box > 20.0))
         tool = torch.where(warms, TOOL_HEATER, tool)
         fan = gen & ~warms & torch.where(sight, ~shut, (n_shut <= 1) & ~(enough & (warm + rest < 88.0))) & (warm > 61.0)
         # (beside the music box it is a little dearer than the air conditioner for the same degrees, but that one takes the box's time)

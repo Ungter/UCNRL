@@ -64,6 +64,11 @@ observations and the monitor-head command the policy issued, never critic-only s
            Hugs was seen behind a shut door    95  the desk has been in clear view for 40 frames    96, 97, 98  frames since the left door, the right one and the front vent were let go, /24
        99  Plushtrap has yet to be watched tonight (20 only)    100  ... now    101  an S now brings the screen up at a good moment for a stay on the cameras (92 is for short raises)
 
+      v14 is about whose figurine stands on the desk, which 18 is wrong about on a fifth of the loops at 20: it takes a desk in clear view without Foxy's for Bonnie's at once, though the eyes
+      need up to 38 frames to make it out, and it doesn't know the script's count. (Toy Freddy's clock is 93 and 94.)
+       102  the odds that it is Foxy's, by what the eyes reported and how long they took    103  the script's guess: the lowering that is sure to turn it over does, a sight of Foxy's says so at once,
+           Bonnie's after 36 frames of clear desk    104, 105  frames of lowered screen since that last sure turn, /120, /600    106  the next lowering is one    107  frames since the last clear sight, /600
+
 Missing evidence is not completion: 3 counts one per step where Plushtrap was visibly on CAM 06 (a lower bound on the
 game's watch count, also with frame skip); 4/5 update only on a credible desk view (screen down, no Phantom BB jumpscare,
 El Chip ad, Funtime Chica visit or Minireenas; from v5 on also not from behind the mask). Known gap: the Phantom Freddy / Helpy horn / Funtime Chica flash
@@ -77,6 +82,7 @@ the HUD clock in 6-frame tenths, too coarse to count CAM 06 ticks.) The bridge p
 
 from __future__ import annotations
 
+import math
 from typing import Optional
 
 import torch
@@ -104,7 +110,7 @@ from ucnrl.sim.constants import (
 )
 
 TICKS = (300, 600, 780, 840, 900, 1200, 1740, 1800, 2100, 2700)  # frames; v7
-MEM_DIMS = {2: 12, 3: 14, 4: 15, 5: 18, 6: 19, 7: 31 + 3 * len(TICKS), 8: 31 + 3 * len(TICKS) + 15, 9: 31 + 3 * len(TICKS) + 19, 10: 31 + 3 * len(TICKS) + 27, 11: 31 + 3 * len(TICKS) + 28, 12: 31 + 3 * len(TICKS) + 32, 13: 31 + 3 * len(TICKS) + 41}  # supported revisions -> feature count (v1, the first V8 launch, is retired)
+MEM_DIMS = {2: 12, 3: 14, 4: 15, 5: 18, 6: 19, 7: 31 + 3 * len(TICKS), 8: 31 + 3 * len(TICKS) + 15, 9: 31 + 3 * len(TICKS) + 19, 10: 31 + 3 * len(TICKS) + 27, 11: 31 + 3 * len(TICKS) + 28, 12: 31 + 3 * len(TICKS) + 32, 13: 31 + 3 * len(TICKS) + 41, 14: 31 + 3 * len(TICKS) + 47}  # supported revisions -> feature count (v1, the first V8 launch, is retired)
 MEM_VERSION = 6  # the default revision; weights trained on one revision are not valid on another
 V7_FROM = 19  # the features from here on are the critic's too
 MEM_DIM = MEM_DIMS[MEM_VERSION]
@@ -128,6 +134,7 @@ _O_PT, _O_PT_GONE, _O_XOR = 119, 120, 105
 _O_MASK = 24  # mask on or going on
 _O_COINS = 14  # coins / 50 (capped at 50 coins)
 _O_LOCK, _O_GMB, _O_FISH = 33, 40, 88  # monitor locked; Global Music Box chosen; Old Man Consequences on the screen
+_O_DARK = 106  # RXQ's darkness: the eyes can't make the figurine out
 _O_USED, _O_HUGS = 16, 126  # the Death Coin is used; CAM 08: where Mr. Hugs stands (3), which door is shut (3)
 _CAM_02, _MON_HEAD = 1, 9
 _OMC_FREE = 300
@@ -151,6 +158,11 @@ class PublicMemory:
     FISH_AHEAD, FISH_AFTER = 8, 13  # C is legal so many frames before Old Man Consequences' tick, and so many behind the catch: his clock may run a little behind ours
     LOW = 40  # up to this level the script looks before it raises (agents/windows.py)
     CLEAR = 36  # frames of clear desk before a raise, up to AI 20 (the script waits 40)
+    # v14, Foxy's figurine (sim/seeing.py, eye_errors.json of 2027-01-01): seen first 0 to 7 frames after the desk is in clear view, 1 in 60 not then but some 15 frames later; lost from
+    # sight 0.0087 times a frame, for 3; seen where Bonnie's stands 0.0002 times a frame, for 28. TURNS: frames of lowered screen behind which the next lowering turns it over (behind the
+    # Minireenas the script waits less)
+    SEEN_BY, SEEN_LATE, LOSES, BLIND, FAKE, FAKE_ENDS, TURNS = 7.5, 1 / 15, 0.0087, 1 / 3.4, 2e-4, 1 / 27.8, (460, 600)
+    SURE = 8  # v14: frames of clear desk without a sight of Foxy's behind which the guess says Bonnie's
 
     def __init__(self, n: int, device, version: int = MEM_VERSION) -> None:
         if version not in MEM_DIMS:
@@ -200,6 +212,10 @@ class PublicMemory:
         self.hugs_t, self.lost8, self.low_t, self.used = z(torch.long), z(torch.bool), z(torch.long), z(torch.bool)  # v13: ... since Mr. Hugs was seen behind a shut door; Toy Freddy has lost; frames of lowered screen since the last raise; the Death Coin is used
         self.open_l, self.open_r = z(torch.long) + 999, z(torch.long) + 999  # v13: frames since the left and the right door were let go
         self.shut_t, self.freddy = z(torch.long), z(torch.long)  # frames the left door has been shut; when that last sent Freddy back
+        self.fig_l, self.fig_g = z(torch.float32), z(torch.bool)  # v14: log odds that the figurine is Foxy's; the script's guess
+        self.fig_dn, self.fig_k, self.fig_off = z(torch.long), z(torch.long), z(torch.long)  # ... frames of lowered screen since it turned for sure; of clear desk; of clear desk without a sight of Foxy's
+        self.fig_dolls = z(torch.bool)  # ... the Minireenas are in front of it
+        self.fig_on, self.fig_had, self.fig_at = z(torch.bool), z(torch.bool), z(torch.long)  # ... in sight now; since the last lowering; frame of the last clear sight
         self.reset()
 
     @torch.no_grad()
@@ -237,8 +253,10 @@ class PublicMemory:
             t.masked_fill_(m, 999)
         for t in (self.hugs_t, self.low_t):
             t.masked_fill_(m, 0)
-        for t in (self.lost8, self.used):
+        for t in (self.lost8, self.used, self.fig_g, self.fig_on, self.fig_had, self.fig_dolls):
             t.masked_fill_(m, False)
+        for t in (self.fig_l, self.fig_dn, self.fig_k, self.fig_off, self.fig_at):
+            t.masked_fill_(m, 0)
         self.locked.masked_fill_(m, False)
         for t in (self.gf, self.nbb, self.helpy, self.turned, self.toys, self.lit, self.stands, self.stood, self.ahead, self.sealed_in):
             t.masked_fill_(m, False)
@@ -386,11 +404,35 @@ class PublicMemory:
             self.open_r = torch.where(on(_O_CTRL_LEFT + 1), 0, self.open_r + n)
             self.low_t = torch.where(self.scr == RISING, 0, self.low_t + n * (self.scr == DOWN))
             self.used = on(_O_USED)
+        if self.version >= 14:
+            self._figurine(on(_O_FIG), on(_O_MINIREENA) & (self.ai <= self.LOW), on(_O_DARK), dropped, swap, stepped, frame, int(frames))
         warn = obs[:, _O_WARN] > 0.5
         self.evid_frame = torch.where(self.prev_warn & ~warn, frame, self.evid_frame)
         self.frame = frame
         self.fresh.zero_()  # an auto-reset row's post-step obs is its frame 0; after a plain reset the next step is frame 1
         self.prev_down, self.prev_up, self.prev_warn, self.prev_lowering = down, up, warn, lowering
+
+    def _figurine(self, fig: torch.Tensor, dolls: torch.Tensor, dark: torch.Tensor, dropped: torch.Tensor, swap: torch.Tensor, stepped: torch.Tensor, frame: torch.Tensor, n: int) -> None:
+        """v14: a step of ``n`` frames. ``swap``: odds that a lowering turns the figurine over by the time alone (as in 18). It turns with a lowering only, so whoever was seen since then still stands there."""
+        p = torch.sigmoid(self.fig_l)
+        p = torch.where(dropped, p + swap * (1.0 - 2.0 * p), p).clamp(0.005, 0.995)
+        turns = stepped & (self.scr == FALLING) & (self.scr_t <= n) & (self.fig_dn > torch.where(dolls, *self.TURNS))
+        self.fig_dn = torch.where(turns, 0, self.fig_dn + n * (stepped & (self.scr == DOWN)).long())
+        clear = stepped & (self.scr == DOWN) & (self.desk_was > 0) & ~dolls & ~dark & (frame - self.masked_at >= MASK_ANIM_FRAMES)
+        here, self.fig_dolls = clear & fig, dolls
+        self.fig_k = torch.where(clear, self.fig_k + n, torch.where(stepped, 0, self.fig_k))
+        self.fig_off = torch.where(clear & ~fig, self.fig_off + n, torch.where(stepped, 0, self.fig_off))
+        had = self.fig_had & (self.scr == DOWN)
+        k = self.fig_k.float()
+        comes = torch.where(had, self.BLIND, torch.where(k < self.SEEN_BY - 1.5, 1.0 / (self.SEEN_BY - k).clamp(min=2.0), self.SEEN_LATE))  # if it is Foxy's: odds of a sight now
+        stays, ends = math.log((1.0 - self.LOSES) / (1.0 - self.FAKE_ENDS)), math.log(self.LOSES / self.FAKE_ENDS)
+        says = torch.where(fig, torch.where(self.fig_on, n * stays, torch.log(comes / self.FAKE)), torch.where(self.fig_on, ends, n * torch.log1p(-comes)))
+        self.fig_l = (torch.logit(p) + torch.where(clear, says, 0.0)).clamp(-5.3, 5.3)
+        self.fig_on = torch.where(stepped, here, self.fig_on)
+        self.fig_had = had | here
+        bonnie = self.fig_off > self.SURE
+        self.fig_g = ((self.fig_g ^ turns) | here) & ~bonnie
+        self.fig_at = torch.where(here | (bonnie & clear), frame, self.fig_at)
 
     def _count(self, obs: torch.Tensor, cmds: Optional[torch.Tensor], stepped: torch.Tensor, frame: torch.Tensor, n: int) -> None:
         """v8: a step of ``n`` frames. Live a raise of one frame can fall between two looks; without an S for turning around it was one."""
@@ -553,17 +595,41 @@ class PublicMemory:
             open_ = lambda t: part(t, 24)  # noqa: E731
             cols += [self.lost8.float(), (self.hugs_t.float() / (985 - 5 * self.ai).clamp(min=60)).clamp(max=1.0), (self.desk_was >= 40).float(), open_(self.open_l), open_(self.open_r), open_(self.opened_t),
                      due.float(), now.float(), self.stay_fits().float()]
+        if self.version >= 14:
+            ripe = self.fig_dn > torch.where(self.fig_dolls, *self.TURNS)
+            cols += [torch.sigmoid(self.fig_l), self.fig_g.float(), part(self.fig_dn, 120), part(self.fig_dn, 600), ripe.float(), part(f - self.fig_at, 600)]
         return torch.stack(cols, dim=1)
 
+    # XOR comes on the ticks at 11, 21, 31 s ... Plushtrap is there 840 frames later and kills at the earliest 700 behind that, on a raise that shows another camera than CAM 06.
+    # Is the tick 61 s or later, he comes when only CAM 02 is safe (65 to 135 s). From 135 to 155 s no plushie does anything, and there he is watched
+    LATE_XOR, FREE_FROM, FREE_TO = 3600, 8086, 9240
+
+    def late_xor(self) -> tuple:
+        """At 50/20, for an XOR at 61 s or later: (it is one, no raise now, a raise that renews the air, a raise that leaves CAM 06 on the screen, frame of the first of the two)."""
+        f = self.frame
+        tick = torch.div(self.xor_frame - 660, 600, rounding_mode="floor") * 600 + 660  # (heard half a second late)
+        late = (self.ai == 20) & self.used & self.seen_xor & (tick >= self.LATE_XOR) & (tick < 8200)
+        tight = late & (tick < 6700) & ~self.seen_gone  # he can kill before he can be watched: from then on the screen stays down
+        ends = tick + 1540
+        begin = (ends - 600).clamp(min=5016)  # the air of this raise lasts until 133.5 s, and a screen that comes up without air does so on CAM 06
+        # (he kills between 700 and 1,200 frames after he came: a raise that is late is a risk, none at all is death at 135 s)
+        quiet = tight & (f + MON_FLIP_FRAMES + 3 >= ends + torch.where(self.camera == 5, 0, 480)) & (f < self.FREE_FROM)
+        last = tight & ~quiet & (f >= begin)
+        air = last & (self.req_frame < begin)
+        return late, quiet, air, last & ~air & (self.camera == _CAM_02) & (f < 7800), torch.where(tight, begin, 9999)
+
     def watching(self) -> tuple:
-        """v13: (XOR's Plushtrap has yet to be watched on CAM 06, now is the time), as the script has it at 50/20."""
+        """v13: (XOR's Plushtrap has yet to be watched on CAM 06, now is the time), as the script has it at 50/20. Behind a late XOR also: no raise until then."""
         f, since = self.frame, self.frame - self.xor_frame
         due = (self.ai == 20) & self.used & ~self.seen_gone & (((f > 2900) & ~self.seen_xor) | self.seen_pt | (self.seen_xor & (since > 700))) & (f < torch.where(self.seen_xor | self.seen_pt, 3700, 3500))
-        return due, due & ((self.seen_xor & (since > 815)) | self.seen_pt | ((f > 2900) & ~self.seen_xor & ((self.scr == UP) | (self.scr == RISING) | (self.low_t > 200))))
+        now = due & ((self.seen_xor & (since > 815)) | self.seen_pt | ((f > 2900) & ~self.seen_xor & ((self.scr == UP) | (self.scr == RISING) | (self.low_t > 200))))
+        late, quiet, _, _, _ = self.late_xor()
+        then = late & ~self.seen_gone & (f >= self.FREE_FROM - 16) & (f < self.FREE_TO)
+        return (due & ~late) | quiet | then, (now & ~late) | (then & ((since > 815) | self.seen_pt))
 
     def stay_fits(self) -> torch.Tensor:
         """v13: up to 40 the screen stays up between two ticks of 5 and 13 s, and once Toy Freddy has lost between two half seconds."""
-        half = self.lost8 & ~(self.watching()[1] & (self.xor_frame > 2300))
+        half = self.lost8 & ~(self.watching()[1] & (self.xor_frame > 2300) & (self.xor_frame < self.LATE_XOR))
         room = lambda x: torch.where(half, 30 - x % 30, torch.minimum(300 - x % 300, 780 - x % 780))  # noqa: E731
         u = self.frame + MON_FLIP_FRAMES + 1
         return (self.ai <= self.LOW) & (room(u) > torch.where(half, 25, 60)) & (room(u - 1) > 1)
@@ -571,13 +637,14 @@ class PublicMemory:
     SLOTS, SLOT_LEVELS = (4450, 7365, 10290, 13150), (41, 49)  # when the script renews the air behind 65 s, and at which levels
 
     def slots(self) -> tuple:
-        """v12: (the air is due by the plan, frames until the plan's next time; never at other levels)."""
+        """v12: (the air is due by the plan, frames until the plan's next time; never at other levels, but for the two raises behind a late XOR at 50/20)."""
         f, due, wait = self.frame, torch.zeros_like(self.locked), torch.full_like(self.frame, 9999)
         for a, b in zip(self.SLOTS, (*self.SLOTS[1:], NIGHT_FRAMES)):
             due = due | ((f >= a) & (f < b) & (self.req_frame < a - 60))
             wait = torch.where(f < a, torch.minimum(wait, a - f), wait)
         on = (self.ai >= self.SLOT_LEVELS[0]) & (self.ai <= self.SLOT_LEVELS[1])
-        return due & on, torch.where(on, wait, 9999)
+        _, _, air, parks, begin = self.late_xor()
+        return (due & on) | air | parks, torch.where(on, wait, torch.where(f < begin, (begin - f).clamp(max=9999), 9999))
 
     def windows(self) -> tuple:
         """(the window that is open, or the next one while the monitor is locked, from 0; the last one that brings air)."""
