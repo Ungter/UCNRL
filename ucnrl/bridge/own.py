@@ -282,6 +282,7 @@ class Body:
         self.metered_at = -999  # loop of the last measurement
         self.air_was = (0, 500.0)  # when Reset Ventilation was last clicked, and the air before that
         self.air_looks: Deque[int] = collections.deque()  # loops whose pictures warn of bad air, while there is plenty by the reckoning
+        self.dim = (-1, -1, 0)  # dark pictures in a row: loops of the first and the last one, how many
         self.box_out = False  # the music box is empty: the air goes six times as fast (#363)
         self.turned: Deque[tuple] = collections.deque(maxlen=24)  # (time in loops, how far the measured pan was from this one for each of PAN_LAGS)
 
@@ -652,12 +653,29 @@ class Body:
                 self.off.clear()
         k, sure = seen["warn"]
         if sure > 0.95 and steady and k == 1 and self._air_wrong(loop):
-            # A click on Reset Ventilation that was counted can have missed: the air is what it would be without it, and below 200 in any case
-            at, left = self.air_was
-            left -= (self.loop - at) / 6.0
-            before, self.air = self.air, min(left if left > 0.0 else 195.0, 195.0)
-            fixes.append(f"air {before:.0f} -> {self.air:.0f}")
+            fixes.append(self._no_reset(195.0))
         return fixes
+
+    def _no_reset(self, most: float) -> str:
+        """A click on Reset Ventilation that was counted can have missed: the air is what it would be without it, and not above ``most`` in any case. -> what was changed."""
+        at, left = self.air_was
+        left -= (self.loop - at) / 6.0
+        before, self.air = self.air, min(left if left > 0.0 else most, most)
+        return f"air {before:.0f} -> {self.air:.0f}"
+
+    def dark_air(self, loop: int, bright: float) -> str:
+        """``bright``: of the power digits in the picture of this loop (perception/sign.py), whatever lies over it. Scares and Springtrap darken them too, but never for so long: under 25 for 160
+        loops at the desk was so 13 times on 44 nights (sessions 111 to 115), and there were 51 of air left at most. The one reset that had missed and was believed would have been known 170
+        loops later, 150 before the air was gone (170.0 s at 77, session 113): there the triangles were never to be seen. -> what was changed."""
+        if self.screen != DOWN or bright > 25.0 or self.air < 120.0:
+            self.dim = (-1, -1, 0)
+            return ""
+        first, last, count = self.dim
+        self.dim = (loop, loop, 1) if first < 0 or loop - last > 30 else (first, loop, count + 1)
+        if self.dim[1] - self.dim[0] < 160 or self.dim[2] < 12:
+            return ""
+        self.dim = (-1, -1, 0)
+        return self._no_reset(40.0)
 
     def _air_wrong(self, loop: int) -> bool:
         """The red triangles are in the picture of this loop (perception/sign.py), and by the reckoning there is plenty of air: three such pictures from two blinks settle it, the first ones behind a
@@ -1058,7 +1076,7 @@ class OwnReader:
             self.fixes.append((self.body.loop, f))
             print(f"\n[OWN] loop {self.body.loop}: {f}", flush=True)
         at, pan, margin = self.eyes.pan
-        said = []
+        said = [self.body.dark_air(loop, self.eyes.digits)]
         if self.sharp:
             (x, sure), when = answers["pan"], (present - self._begin) * FPS
             fits = clear and sure > 0.97 and x > 450.0

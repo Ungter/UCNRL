@@ -25,7 +25,7 @@ from ucnrl.perception.hud import Hud, NightTime, crops, load_hud
 from ucnrl.perception.nets import EyeNet
 from ucnrl.perception.office import Office
 from ucnrl.perception.pan import MARGIN, PanMeter
-from ucnrl.perception.sign import bad_air, by_the_right_door
+from ucnrl.perception.sign import bad_air, by_the_right_door, digits
 from ucnrl.perception.outpost import COUNT, IN, MS, OUT, OWN, READY, Outpost, answer, on_duty, told_to_start_over
 from ucnrl.sim.constants import FTC_BLIND_FRAMES, MASK_VIS_SCROLL, NBB_HIT_STAND, TOY_BONNIE_BODY, TOY_BONNIE_X, TOY_CHICA_BODY, TOY_CHICA_X, TOY_K
 from ucnrl.sim.seeing import NBB
@@ -149,15 +149,18 @@ class Reading:
     OFFICE = (59, 60, 66, 67, 68, 74, 79, 86, 87, 89, 90, 91, 94, 98, 99, 100, 108)
     CAMERA = (80, 82, 85, *range(111, 119), *range(121, 147))
     HOLES = next((a, b) for s, a, b in MASK_VIS_SCROLL if s == 87)  # pans at which the eyeholes show Nightmare BB
+    EARLY = 15  # loops behind the landing of the screen
 
     def __init__(self) -> None:
         self.visitor, self.plushtrap = Visitor(), Plushtrap()
         self.view = False  # the picture shows the camera the player is on
         self.nbb, self.figurine = Settled(0.6, 1.0, -1.0, 0.0), Settled(0.3, 1.0, -4.0, -2.0)
+        self.landed: Optional[int] = None  # loop in which the desk came back
 
     def reset(self) -> None:
         for x in (self.visitor, self.plushtrap, self.nbb, self.figurine):
             x.reset()
+        self.landed = None
 
     def update(self, p: np.ndarray, stare: Optional[bool], xor: bool, loop: int, pan: float, desk: bool, mask: bool, light: bool,
                cam: int, static: bool) -> np.ndarray:
@@ -181,9 +184,15 @@ class Reading:
         if not desk:
             self.nbb.reset()
             self.figurine.reset()
+            self.landed = None
         elif light and pan >= NBB_HIT_STAND and self.nbb.on:
             self.nbb.reset(-8.0)  # the light laid him down
-        v[87] = clear and (not mask or self.HOLES[0] <= pan <= self.HOLES[1]) and self.nbb.update(float(p[87]), dark)
+        # He only gets up with a raise, so he is there from the landing on. Who first shows up through the mask more than 15 loops behind it was not there 10 times of 13 (49 nights up to AI 40),
+        # and light on the slumped one ended two of them (227.1 s, session 106; 59.1 s, session 115). The mask has to come off before the next raise anyway, and then he is seen for sure
+        if desk and self.landed is None:
+            self.landed = loop
+        late = desk and mask and not self.nbb.on and loop - self.landed > self.EARLY
+        v[87] = clear and not late and (not mask or self.HOLES[0] <= pan <= self.HOLES[1]) and self.nbb.update(float(p[87]), dark)
         v[59] = clear and not mask and self.figurine.update(float(p[59]), dark)
         return v
 
@@ -276,6 +285,11 @@ class Eyes(Outpost):
     def sign(self) -> int:
         """The wet floor sign in the picture of ``pan``: 1 by the right door, -1 not there, 0 unknown (sign.py)."""
         return int(self.board[OWN][28])
+
+    @property
+    def digits(self) -> float:
+        """How bright the power digits are in the picture of ``own``, 0 to 255 (sign.py)."""
+        return float(self.board[OWN][31])
 
     @property
     def face(self) -> int:
@@ -419,6 +433,7 @@ def watch(board: np.ndarray, path: str, closer: str, hud: str, coins: str, captu
                 board[OWN][18] = not (last[-1][covers] > 0.3).any() and hid < 0.5 and sure > 0.8
                 board[OWN][19:22] = place(where) if where is not None else (0.0, 0.0, 0.0)
                 board[OWN][24] = office.update(img, (cap.present_t - night.begin) * 60.0)
+                board[OWN][31] = digits(img)
                 board[OWN][29] = pink(img, (cap.present_t - night.begin) * 60.0, board[IN][4]) if board[IN][5] else 0.0
                 turn += 1
                 dancers = bool(last[-1][minireenas] > 0.5)

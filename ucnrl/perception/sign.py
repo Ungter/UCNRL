@@ -16,14 +16,21 @@ DARK, LIT = 12.0, 10.0  # the bare floor is darker than the first, and a picture
 
 
 def bad_air(img: np.ndarray) -> bool:
-    """``img``: 1280x720, BGR, screen down -> both triangles are shown (they blink, 10 loops on and 10 off, while the air is below 200, #365 to #370). Seen with good air on 2 of 134,000
-    pictures of sessions 107, 112 and 113, one picture each. Not seeing them says nothing: a scare covers them, and very bad air darkens them too."""
+    """``img``: 1280x720, BGR, screen down -> both triangles are shown (they blink, 10 loops on and 10 off, while the air is below 200, #365 to #370). Seen on 8 of 77,000
+    pictures with good air (62 nights, sessions 107 and 111 to 115), most of them behind El Chip's ad and never for longer. Not seeing them says nothing: a scare covers them, and very bad
+    air darkens them too."""
     share = []
     for x, y in TRIANGLES:
         p = img[y - 16:y + 14, x - 16:x + 17].astype(np.float32)
         blue, green, red = p[..., 0], p[..., 1], p[..., 2]
         share.append(float(((red > 60.0) & (red > 2.2 * green) & (red > 2.0 * blue)).mean()))
     return min(share) > 0.06 and max(share) < 0.25 and abs(share[0] - share[1]) < 0.06
+
+
+def digits(img: np.ndarray) -> float:
+    """How bright the power digits are, 0 to 255. Bad air darkens the picture and them with it, from 200 down (own.Body.dark_air); the clock stays as it is."""
+    p = img[590:645, 20:130].astype(np.float32)
+    return float(np.percentile(0.114 * p[..., 0] + 0.587 * p[..., 1] + 0.299 * p[..., 2], 99))
 
 
 def by_the_right_door(img: np.ndarray, pan: float) -> int:

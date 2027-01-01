@@ -91,6 +91,21 @@ def test_nightmare_bb_is_remembered_until_the_screen_or_the_light() -> None:
     assert not look(0.0, desk=False) and not look(0.0, 6, shown=0.0) and look(0.95, 2)  # the screen came up: everything is open again
 
 
+def test_nightmare_bb_does_not_get_up_behind_the_mask() -> None:
+    def told(first: int, mask_from: int) -> list:
+        r, x, out = Reading(), np.zeros(148), []
+        x[41] = 1.0
+        for k in range(60):
+            x[87] = 0.95 if k >= first else 0.0
+            if r.update(x, stare=False, xor=False, cam=0, static=False, loop=3000 + k, pan=495.0, desk=True, mask=k >= mask_from, light=False)[87]:
+                out.append(k)
+        return out
+
+    assert not told(28, 4)  # he only gets up with a raise
+    assert told(5, 3)[0] <= 10 and told(5, 3)[-1] == 59 and told(1, 12)[-1] == 59  # he was there from the landing on
+    assert told(28, 99)[0] <= 36  # an open desk may always show him: something had covered him
+
+
 def test_a_picture_of_the_view_before_says_nothing_about_this_one() -> None:
     x, own = np.zeros(148), dict(stare=False, xor=False, loop=900, pan=580.0, desk=False, mask=False, light=False, static=False)
     x[[43, 45, 54, 121]] = 1.0  # the screen, the cameras, CAM 07 and a coin on it

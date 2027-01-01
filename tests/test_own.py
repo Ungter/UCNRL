@@ -241,7 +241,7 @@ def test_a_misread_clock_does_not_begin_another_night() -> None:
 class _Eyes:
     def __init__(self) -> None:
         self.night, self.own, self.button, self.office = (0.0, 0, 0.0), (0.0, _seen(), False), None, 0
-        self.pan, self.sign, self.face = (-1.0, 0.0, 0.0), 0, 0
+        self.pan, self.sign, self.face, self.digits = (-1.0, 0.0, 0.0), 0, 0, 255.0
 
 
 def test_the_reader_plays_a_night_without_the_games_memory() -> None:
@@ -396,6 +396,27 @@ def test_only_the_red_triangles_undo_a_reset() -> None:
     assert not bad_air(img)  # one of them alone is something else
     img[:] = (10, 15, 180)
     assert not bad_air(img)
+
+
+def test_a_picture_that_stays_dark_undoes_a_reset() -> None:
+    from ucnrl.perception.sign import digits
+
+    def left(bright) -> float:
+        b = Body(77)
+        for _ in range(60):
+            b.step()
+        b.air, b.air_was, b.reset_at = 490.0, (b.loop, 58.0), b.loop
+        for k in range(200):
+            b.step()
+            b.dark_air(b.loop - 2, bright(k))
+        return b.air
+
+    assert left(lambda k: 10.0) < 35.0  # 58 then, a sixth less a loop since
+    assert left(lambda k: 200.0 if k % 130 == 100 else 10.0) > 400.0  # one bright picture, and it starts over
+    assert left(lambda k: 200.0) > 400.0
+    img = np.zeros((720, 1280, 3), np.uint8)
+    img[600:630, 40:80] = 250
+    assert digits(img) > 200 and digits(img // 20) < 25
 
 
 def test_an_empty_music_box_and_a_refused_mask_tell_of_the_air() -> None:

@@ -1003,7 +1003,7 @@ def main() -> None:
                 if script is not None:
                     want = script.act(torch.from_numpy(obs_np), torch.from_numpy(obs_np), torch.from_numpy(mask_np), prev_act.cpu()).to(device)
                     acts = torch.where(want >= 0, want.to(acts.dtype), acts)
-                if own is not None and mem is not None and int(mem.ai[0]) <= 40 and 0.0 < own.body.air < 60.0:
+                if own is not None and mem is not None and int(mem.ai[0]) <= 40 and 0.0 < own.body.air < 60.0 and not bool(mem.late_xor()[1][0]):  # (not where the air runs down on purpose)
                     # Out of air is out of everything, and 5 of 16 nights at 20 ended that way: the network's S stayed likely and never the likeliest (0.13 for 240 loops with all
                     # doors shut, 101.2 s, session 108). So with 6 s left he raises the screen once everything is shut, and renews the air
                     if st.mon_ready_down and mask_np[0, M_MON + K.MACT_TOGGLE_MON] and all(own.body.shut(k) for k in "ADWF"):
