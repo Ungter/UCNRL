@@ -6,13 +6,24 @@ network size launching them takes longer than running them. The recording leaves
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import torch
 import torch.nn as nn
 
 from ucnrl.agents.policy import AsymmetricRecurrentActorCritic, adapt_input_dims, reset_map
 from ucnrl.sim.constants import NUM_ACTION_HEADS
+
+
+def head_weights(spec: str) -> Optional[Tuple[float, ...]]:
+    """"3,1,..." -> a weight for every action head, left door to monitor; None if they are all 1."""
+    if not spec:
+        return None
+    out = tuple(float(x) for x in spec.split(","))
+    if len(out) != NUM_ACTION_HEADS or not all(0.0 <= x < float("inf") for x in out) or not any(out):
+        raise ValueError(f"bad --bc-heads {spec!r}: {NUM_ACTION_HEADS} weights, none below 0 and not all 0")
+    return None if all(x == 1.0 for x in out) else out
+
 
 STATS = ("pg", "vf", "ent", "kl", "bc", "notes", "away")
 
@@ -62,6 +73,7 @@ class PPOUpdate:
         self.anchor = torch.zeros_like(self.ent_coef)  # weight of the KL from the player he was when the reward took over (buf["ref"])
         self.adv_std = torch.zeros_like(self.ent_coef)  # advantages are never scaled up beyond this, so minibatches in which nothing is at stake stay quiet
         self.mon_temp, self.bc, self.critic, self.actor = 1.0, False, True, True
+        self.bc_heads = head_weights(getattr(cfg, "bc_heads", ""))
         self.N = buf["obs"].shape[1]
         self.W = buf["h0_a"].shape[0] // self.N
         self.graph: Optional[torch.cuda.CUDAGraph] = None
@@ -151,7 +163,7 @@ class PPOUpdate:
             out = self.policy.evaluate_sequences(
                 obs, None, self._cut("mask", idx), prev, self._cut("act", idx).long(), done, self.buf["h0_a"][idx], None, mon_temp=self.mon_temp,
                 teach_seq=self._cut("teach", idx).long() if self.bc else None, bc_norm=cfg.bc_norm, resets=resets, notes_seq=self._cut("notes", idx) if notes else None,
-                anchor_seq=self._cut("ref", idx) if "ref" in self.buf else None, care_seq=self._cut("care", idx) if self.bc and "care" in self.buf else None)
+                anchor_seq=self._cut("ref", idx) if "ref" in self.buf else None, care_seq=self._cut("care", idx) if self.bc and "care" in self.buf else None, bc_heads=self.bc_heads)
         logp, ent = out[:2]
         bc_loss = out[3] if self.bc else logp.new_zeros(())
 

@@ -59,6 +59,7 @@ class PPOConfig:
     by_level: bool = False       # every AI level has its own gains and shifts in the network (policy.RecurrentHeadNet)
     notes_coef: float = 0.0      # > 0: with --teacher windows (bc_coef above 0) the network also learns to say what the script keeps in mind, from its own memory
     bc_care: float = 0.0         # > 0: imitation counts up to so many times more right before the player died: what is left are rare slips, a hundred kinds of them, and most cost nothing
+    bc_heads: str = ""           # with bc_norm heads: how much imitation counts on each action head, "left,right,front,side,fan,tool,mask,light,office,monitor"; "" = all alike
     critic_until: int = 0        # > 0: up to this update only the critic learns, and the player stays as he is; then his learning rate rises over 20 updates
     critic_lr: float = 0.0       # > 0: the critic's own learning rate; what teaches it would wreck the player
     anchor: float = 0.0          # > 0: weight of the KL per step from the player of the checkpoint ``anchor_from`` (sharpened alike), fading to a tenth over anchor_updates
@@ -546,6 +547,7 @@ def train(cfg: PPOConfig) -> Path:
         if cfg.bc_care > 0.0:
             assert cfg.bc_norm == "heads", "--bc-care goes with --bc-norm heads"
             shapes["care"] = ((), torch.float32)
+        assert not cfg.bc_heads or cfg.bc_norm == "heads", "--bc-heads goes with --bc-norm heads"
     anchor = None
     if cfg.anchor > 0.0:
         anchor = policy_from_state_dict(torch.load(cfg.anchor_from, map_location=device, weights_only=False)["policy"], device).eval()
@@ -928,6 +930,7 @@ def parse_args() -> PPOConfig:
     p.add_argument("--notes", type=float, default=0.0, help="weight of saying what the script keeps in mind (with --teacher windows)")
     p.add_argument("--critic-until", type=int, default=0, help="only the critic learns up to this update")
     p.add_argument("--bc-care", type=float, default=0.0, help="imitation counts up to so many times more in the two seconds before the player died")
+    p.add_argument("--bc-heads", type=str, default="", help="with --teacher windows: weight of the imitation on each head (left, right, front, side, fan, tool, mask, light, office, monitor), e.g. 2,1,2,2,0.3,0.3,1,1,1,2")
     p.add_argument("--critic-lr", type=float, default=0.0, help="the critic's own learning rate")
     p.add_argument("--anchor", type=str, default="", help="weight:updates:checkpoint: hold the player by the KL from this one, fading to a tenth over so many updates behind --critic-until")
     p.add_argument("--sharpen", type=float, default=1.0, help="on resume from another run: multiply the player's logits")
@@ -1012,7 +1015,7 @@ def parse_args() -> PPOConfig:
         eval_nights=a.eval_nights,
         eval_ai_level=a.eval_ai_level,
         hidden_dim=a.hidden_dim,
-        by_level=a.by_level, notes_coef=a.notes, bc_care=a.bc_care, critic_until=a.critic_until, critic_lr=a.critic_lr, sharpen=a.sharpen,
+        by_level=a.by_level, notes_coef=a.notes, bc_care=a.bc_care, bc_heads=a.bc_heads, critic_until=a.critic_until, critic_lr=a.critic_lr, sharpen=a.sharpen,
         **(dict(zip(("anchor", "anchor_updates", "anchor_from"), (float(a.anchor.split(":")[0]), int(a.anchor.split(":")[1]), a.anchor.split(":", 2)[2]))) if a.anchor else {}),
         lr=a.lr,
         min_lr=a.min_lr,

@@ -569,6 +569,7 @@ class AsymmetricRecurrentActorCritic(nn.Module):
         notes_seq: torch.Tensor | None = None,
         anchor_seq: torch.Tensor | None = None,
         care_seq: torch.Tensor | None = None,
+        bc_heads: Tuple[float, ...] | None = None,
     ):
         """Returns (logp, per-head entropy, values), plus the mean NLL of the teacher labels when `teach_seq`
         ([T, B, 2] long: monitor head 9, mask head 6; -1 = no label; or [T, B, heads], a whole policy's actions) is given. Without ``priv_seq`` the values are None: actor and
@@ -603,6 +604,8 @@ class AsymmetricRecurrentActorCritic(nn.Module):
                 w = (lab >= 0).float() * torch.where(lab > 0, 1.0 if head in (4, 5) else 3.0, 1.0) * (3.0 if head == 9 else 1.0)
                 if care_seq is not None:  # (which steps matter most: ppo.PPOConfig.bc_care)
                     w = w * care_seq
+                if bc_heads is not None:  # (ppo.PPOConfig.bc_heads)
+                    w = w * bc_heads[head]
                 tot, cnt = tot + (nll * w).sum(), cnt + w.sum()
             return (logp, ent, values, tot / cnt.clamp(min=1.0), *kept)
         if teach_seq.shape[-1] == self.num_heads:  # what a whole policy would do (teacher.PolicyTeacher): everything may learn from it

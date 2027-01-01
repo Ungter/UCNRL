@@ -66,6 +66,50 @@ def test_the_critic_is_measured_by_how_the_nights_went_on() -> None:
         assert set(out) == {"1-20", "21-49", "50-77"} and all(low < x < high for x in out.values())
 
 
+def _imitate(heads: str) -> tuple:
+    """Loss and the gradient of the last layer after one imitation step on made-up labels, on the processor."""
+    from types import SimpleNamespace
+
+    from ucnrl.agents.policy import _HEAD_SLICES
+    from ucnrl.train.update import PPOUpdate
+
+    torch.manual_seed(7)
+    t, n = 12, 6
+    policy = AsymmetricRecurrentActorCritic(obs_dim=148, priv_dim=308, hidden_dim=32)
+    buf = {"obs": torch.rand(t, n, 148), "mask": torch.ones(t, n, TOTAL_ACTION_LOGITS, dtype=torch.bool), "done": torch.rand(t, n) < 0.05, "h0_a": torch.randn(n, 32),
+           "adv": torch.randn(t, n), "logp": torch.randn(t, n) - 18.0, "care": 1.0 + torch.rand(t, n),
+           "teach": torch.stack([torch.randint(-1, e - s, (t, n)) for s, e in _HEAD_SLICES], -1)}
+    for k in ("prev", "act"):
+        buf[k] = torch.stack([torch.randint(0, e - s, (t, n)) for s, e in _HEAD_SLICES], -1)
+    cfg = SimpleNamespace(clip_coef=0.2, mon_ent_mult=1.0, mon_down_ent_mult=1.0, bc_norm="heads", **({"bc_heads": heads} if heads else {}))
+    upd = PPOUpdate(policy, None, buf, cfg, None, record=False)
+    upd.bc, upd.pg_coef, upd.bc_coef = True, torch.zeros(()), torch.ones(())
+    idx = torch.arange(n)
+    loss = upd._actor(idx, buf["prev"], buf["done"], None, lambda: torch.autocast("cpu", enabled=False))[3]
+    return loss, policy.actor.out.weight.grad
+
+
+def test_imitation_can_count_more_on_some_heads() -> None:
+    import pytest
+
+    from ucnrl.agents.policy import _HEAD_SLICES
+    from ucnrl.train.update import head_weights
+
+    plain, ones = _imitate(""), _imitate("1,1,1,1,1,1,1,1,1,1")
+    assert torch.equal(plain[0], ones[0]) and torch.equal(plain[1], ones[1])
+    only = [_imitate(",".join("1" if k == h else "0" for k in range(NUM_ACTION_HEADS))) for h in (0, 9)]
+    for (_, g), h in zip(only, (0, 9)):
+        s, e = _HEAD_SLICES[h]
+        assert g[s:e].abs().sum() > 0 and g[:s].abs().sum() == 0 and g[e:].abs().sum() == 0
+    both, twice = _imitate("1,0,0,0,0,0,0,0,0,1"), _imitate("2,0,0,0,0,0,0,0,0,2")
+    assert torch.allclose(both[0], twice[0]) and torch.allclose(both[1], twice[1])  # only how the weights compare counts
+    lo, hi = sorted(float(x[0]) for x in only)
+    assert lo < float(both[0]) < hi
+    for bad in ("1,1", "1,1,1,1,1,1,1,1,1,-1", "0,0,0,0,0,0,0,0,0,0", "1,1,1,1,1,1,1,1,1,nan"):
+        with pytest.raises(ValueError):
+            head_weights(bad)
+
+
 def test_an_optimizer_goes_on_when_the_network_gets_new_inputs() -> None:
     from ucnrl.agents.policy import load_weights
     from ucnrl.sim.public_memory import MEM_DIMS, V7_FROM
