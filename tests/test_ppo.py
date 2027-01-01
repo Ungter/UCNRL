@@ -160,6 +160,36 @@ def test_action_masking_respected() -> None:
     assert (acts == 0).all()
 
 
+def test_the_averaged_weights_are_what_a_finished_run_leaves_behind(tmp_path) -> None:
+    from ucnrl.agents.policy import policy_from_state_dict
+    from ucnrl.train.ppo import save_checkpoint, starting_weights
+
+    def net(x: float) -> AsymmetricRecurrentActorCritic:
+        p = AsymmetricRecurrentActorCritic(obs_dim=148, priv_dim=308, hidden_dim=8)
+        with torch.no_grad():
+            for w in p.parameters():
+                w.fill_(x)
+        return p
+
+    last, avg = net(1.0), net(2.0)
+    opt = torch.optim.Adam(last.parameters())
+    value = lambda s: None if s is None else float(s["actor.out.bias"][0])  # noqa: E731
+
+    def saved(name: str, **kw) -> dict:
+        save_checkpoint(tmp_path / name, last, opt, 7, 0, PPOConfig(), **kw)
+        return torch.load(tmp_path / name, map_location="cpu", weights_only=False)
+
+    final, latest, plain = saved("final.pt", avg=avg, play_avg=True), saved("latest.pt", avg=avg), saved("final_no_avg.pt", avg=None, play_avg=True)
+    assert value(final["policy"]) == 2.0 and value(final["last"]) == 1.0 and "avg" not in final
+    assert value(latest["policy"]) == 1.0 and value(latest["avg"]) == 2.0 and "last" not in latest  # its optimizer belongs to the last weights, and keep.py goes on from it
+    assert value(plain["policy"]) == 1.0 and "last" not in plain and "avg" not in plain
+    assert float(policy_from_state_dict(final["policy"], "cpu").actor.out.bias[0]) == 2.0  # what plays
+    for ck in (final, latest, {k: v for k, v in latest.items() if k != "optimizer"}):
+        assert [value(x) for x in starting_weights(ck, own=False)] == [2.0, 2.0]  # a new run, and the player that an anchor holds on to
+        assert [value(x) for x in starting_weights(ck, own=True)] == [1.0, 2.0]  # an interrupted one
+    assert [value(x) for x in starting_weights(plain, own=False)] == [1.0, None]
+
+
 def test_ppo_smoke_run_on_gpu() -> None:
     """Run 3 full GPU PPO updates on RTX 3080 Ti to verify end-to-end throughput & zero NaNs."""
     if not torch.cuda.is_available():

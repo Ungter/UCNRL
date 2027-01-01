@@ -188,7 +188,10 @@ def save_checkpoint(
     cfg: PPOConfig,
     extra: Optional[Dict] = None,
     avg: Optional[AsymmetricRecurrentActorCritic] = None,
+    play_avg: bool = False,
 ) -> None:
+    """``avg``: the running average of the weights, kept beside them under 'avg' so that the run can go on. ``play_avg``: nobody trains on from this file, so the average is its
+    'policy', the one that everybody plays and measures, and the last weights, which jump from one update to the next (7 points at 45, 2027-01-01), are under 'last'."""
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "policy": policy.state_dict(),
@@ -199,10 +202,17 @@ def save_checkpoint(
         "extra": extra or {},
     }
     if avg is not None:
-        payload["avg"] = avg.state_dict()
+        payload.update({"policy": avg.state_dict(), "last": policy.state_dict()} if play_avg else {"avg": avg.state_dict()})
     tmp = path.with_name(path.name + ".tmp")
     torch.save(payload, tmp)
     os.replace(tmp, path)  # readers (check_runs --eval) never see a half-written latest.pt
+
+
+def starting_weights(ckpt: dict, own: bool) -> Tuple[dict, Optional[dict]]:
+    """-> (weights to go on from, their running average if the file has one). Only an interrupted run (``own``) goes on from its last weights; whoever starts something new from
+    another run's checkpoint gets the average, whether the file calls it 'avg' (latest.pt) or 'policy' (final.pt)."""
+    last, avg = (ckpt["last"], ckpt["policy"]) if "last" in ckpt else (ckpt["policy"], ckpt.get("avg"))
+    return (last if own or avg is None else avg), avg
 
 
 def _stagger_envs(
@@ -483,7 +493,8 @@ def train(cfg: PPOConfig) -> Path:
     if cfg.resume:
         ckpt = torch.load(cfg.resume, map_location=device, weights_only=False)
         check_mem_version(ckpt)
-        load_weights(policy, ckpt["policy"])
+        start, start_avg = starting_weights(ckpt, own)
+        load_weights(policy, start)
         if cfg.sharpen != 1.0 and not own:
             with torch.no_grad():
                 policy.actor.out.weight.mul_(cfg.sharpen)
@@ -504,7 +515,7 @@ def train(cfg: PPOConfig) -> Path:
             and cfg.start_stage == ckpt.get("stage_idx", cfg.start_stage)
             and cfg.soften_mon_head == 1.0
             and cfg.frame_skip == prev_fskip
-            and all(k in ckpt["policy"] and (ckpt["policy"][k].shape == v.shape or k.endswith("enc.0.weight") and own) for k, v in policy.state_dict().items())  # same layout, but for new inputs
+            and all(k in start and (start[k].shape == v.shape or k.endswith("enc.0.weight") and own) for k, v in policy.state_dict().items())  # same layout, but for new inputs
             and (own or cfg.sharpen == 1.0)
         ):
             try:
@@ -514,7 +525,7 @@ def train(cfg: PPOConfig) -> Path:
         if own:
             start_update = ckpt["update"] + 1
         print(
-            f"[RESUME] Loaded {cfg.resume} (prev_upd={ckpt.get('update')}, prev_stage={ckpt.get('stage_idx')}) "
+            f"[RESUME] Loaded {cfg.resume}{'' if start_avg is None else ', its last weights' if own else ', its averaged weights'} (prev_upd={ckpt.get('update')}, prev_stage={ckpt.get('stage_idx')}) "
             f"-> starting at stage {curr.stage_idx} ({curr.current.name}) fskip={cfg.frame_skip} soften_mon={cfg.soften_mon_head}",
             flush=True,
         )
@@ -550,7 +561,7 @@ def train(cfg: PPOConfig) -> Path:
         assert not cfg.bc_heads or cfg.bc_norm == "heads", "--bc-heads goes with --bc-norm heads"
     anchor = None
     if cfg.anchor > 0.0:
-        anchor = policy_from_state_dict(torch.load(cfg.anchor_from, map_location=device, weights_only=False)["policy"], device).eval()
+        anchor = policy_from_state_dict(starting_weights(torch.load(cfg.anchor_from, map_location=device, weights_only=False), False)[0], device).eval()
         with torch.no_grad():
             anchor.actor.out.weight.mul_(cfg.sharpen)
             anchor.actor.out.bias.mul_(cfg.sharpen)
@@ -590,8 +601,8 @@ def train(cfg: PPOConfig) -> Path:
     avg = None
     if cfg.avg_decay > 0.0:
         avg = copy.deepcopy(policy)
-        if own and "avg" in ckpt:
-            load_weights(avg, ckpt["avg"])
+        if own and start_avg is not None:
+            load_weights(avg, start_avg)
     graph: Optional[StepGraph] = None
     graph_temp = None
     windows_teacher = teacher if isinstance(teacher, WindowTeacher) else None
@@ -903,7 +914,7 @@ def train(cfg: PPOConfig) -> Path:
                     )
                     break
 
-    save_checkpoint(ckpt_dir / "final.pt", policy, optimizer, upd, curr.stage_idx, cfg)
+    save_checkpoint(ckpt_dir / "final.pt", policy, optimizer, upd, curr.stage_idx, cfg, avg=avg, play_avg=True)
     return best_ckpt if best_ckpt.exists() else (ckpt_dir / "final.pt")
 
 
