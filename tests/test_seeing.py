@@ -135,7 +135,7 @@ def test_without_air_the_eyes_see_nothing_and_the_ears_go_on() -> None:
     assert not told[:, 89].any() and told[:, 101].mean() > 0.5
     mask = torch.ones(n, 67, dtype=torch.bool)
     assert not eyes.clicks(obs, mask)[:, 20 + OFF_MUTE_PHONE].any()
-    obs[:, 17], obs[:, 87] = 0.9, 1.0  # 20 of air left: who comes now isn't noticed
+    obs[:, 17], obs[:, 87] = 0.997, 1.0  # the last bit of air: who comes now isn't noticed
     for _ in range(300):
         told = eyes.step(obs)
     assert not told[:, 87].any()
@@ -143,3 +143,16 @@ def test_without_air_the_eyes_see_nothing_and_the_ears_go_on() -> None:
     for _ in range(300):
         told = eyes.step(obs)
     assert told[:, 87].mean() > 0.8
+
+
+def test_an_ad_in_the_dark_is_noticed_as_fast_as_ever() -> None:
+    n = 256
+    eyes = SeeingModel(n, "cpu")
+    obs = torch.zeros(n, 148)
+    obs[:, 0], obs[:, 41], obs[:, 17] = 0.5, 1.0, 0.8  # 40 of air left
+    eyes.step(obs)
+    obs[:, 96] = 1.0
+    told = torch.zeros(n)
+    for _ in range(12):
+        told = torch.maximum(told, eyes.step(obs)[:, 96])
+    assert told.mean() > 0.8

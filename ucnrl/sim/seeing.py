@@ -70,9 +70,10 @@ class SeeingModel:
     # 112). When the others would have been told isn't known: evenly between 50 and 170 frames, the same for both
     TOYS, TOYS_LATE, TOYS_TAIL = (61, 63), 0.14, (50.0, 170.0)
 
-    # Without air the picture goes black (52 nights, sessions 111 to 115): what is on the screen is told of as always down to 60 of air, and no more at 12; where in between is drawn for
-    # every cue anew (few nights, a rough guide). That nothing new is noticed below 45 is a guess: nobody has such a recording. What the live player hears he is told of all the same
-    BLACK, DIM, NEW = 12.0, 60.0, 45.0
+    # Without air the picture goes black. What is on the screen is told of down to 15 of air nearly as always (52 nights, sessions 111 to 115), and no more when it is gone; where in between is
+    # drawn for every cue anew. New sights are noticed in the dark, too: El Chip's ad was skipped after 3 to 9 loops on all six times that it came at 35 to 58 of air (sessions 108 to 116), as
+    # fast as ever. With nothing new below 45 the ad at 120 s hid the call of the same tick at AI 45, where the air is renewed as late as it goes, and the network lost 17 points there
+    BLACK, DIM, NEW = 0.5, 15.0, 1.0
     HEARD = (61, 63, 84, 88, 90, 97, 101, 109, 110)
 
     FADE_IN = 125  # frames until the night's picture is bright enough for the numbers, and frames of Phantom BB's scare over them
