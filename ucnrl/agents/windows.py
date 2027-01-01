@@ -315,7 +315,12 @@ class WindowTeacher:
         juice = o[:, 9] * 100.0
         breath = few & (f > 13500) & (juice <= 3.5) & (juice - 1.0 < 0.3 * (NIGHT_FRAMES - f) / 60.0) & (lasts < 2600)
         slot = slot & few & (f + lasts < NIGHT_FRAMES - 45)
-        air = torch.where(free, (f > 400) & ~spree & (lasts < torch.where(low, torch.where((f > until) & (f < 3780) & (cam != 1) & ~got, 2300, torch.where(ai >= 39, 850, 600)), torch.where(sight, self.SPARE, torch.where((ai <= 41) & ~mid, 500, torch.where(few, torch.where((f > until) & (f < 3900) & (cam != 1), 1250, torch.where(slot, self.AIR, torch.where(f < 4300, 1000, 160))), torch.where(mid & used & (f > until) & (f < 3780), 2300, left + lock + 45)))))) & (f + lasts < torch.where(low, NIGHT_FRAMES - 90, NIGHT_FRAMES)) & (~fish | few | (lasts < torch.where(low, 250, 60))), air)
+        # Up to 40 at fixed times, too (mem.LOW_SLOTS: +1.3 +- 0.4 points at 20, 800 pairs; +1.2 to 1.9 at 1, 10, 32 and 40, 300 pairs each)
+        plan = low & used & (f >= 3900) & ~(late_xor & ~self.fled & (mem.xor_frame < 6700))
+        planned = torch.zeros_like(free)
+        for a, b in zip(mem.LOW_SLOTS, (*mem.LOW_SLOTS[1:], NIGHT_FRAMES)):
+            planned = planned | ((f >= a) & (f < b) & (mem.req_frame < a - 60))
+        air = torch.where(free, (f > 400) & ~spree & (lasts < torch.where(plan, torch.where(planned, self.AIR, 250), torch.where(low, torch.where((f > until) & (f < 3780) & (cam != 1) & ~got, 2300, torch.where(ai >= 39, 850, 600)), torch.where(sight, self.SPARE, torch.where((ai <= 41) & ~mid, 500, torch.where(few, torch.where((f > until) & (f < 3900) & (cam != 1), 1250, torch.where(slot, self.AIR, torch.where(f < 4300, 1000, 160))), torch.where(mid & used & (f > until) & (f < 3780), 2300, left + lock + 45))))))) & (f + lasts < torch.where(low, NIGHT_FRAMES - 90, NIGHT_FRAMES)) & (~fish | few | (lasts < torch.where(low, 250, 60))), air)
         air = ((air | breath) & ~quiet & ~parks) | last_air
         # Behind the coin chain, if Foxy is at stage 0: CAM 05 is chosen instead of CAM 02, and one more raise shows it as late as his first stage allows.
         # He then starts the next lock from nothing (#1101)
@@ -641,10 +646,11 @@ class WindowTeacher:
         # The music box loses 16 % a second and wins 5 with its tool; empty, it lets the puppet out, who uses up the air in seconds. Full, it can spare
         # the tool for a while when the monitor is free: for the generator with the fan, which costs nothing together, or against the heat for the
         # air conditioner. (Above 90 degrees Jack-O-Chica comes, and the music box after it adds 16.) At the end of the night it may run out
+        # (at 20 the heater and the generator need its time before Plushtrap: until 65 s it is wound again from 40 on, while nothing is shut)
         # (empty, it takes 60 of 500 units of air a second more: it has to last until what is left of the air reaches into the night's last lock)
         hold = (last + 10 - 428.6 - mem.req_frame / 7.0) * 7.0 / 6.0
         enough = mem.box * 30.0 / (ai // 10 + 1) >= hold - f
-        self.cool = enough | (sight & (mem.box <= 0.0)) | torch.where(self.cool, mem.box > 16.0, ((mem.box >= 95.0) & ((left > 0) | (soon <= 10))) | (mem.box >= 99.5))
+        self.cool = enough | (sight & (mem.box <= 0.0)) | torch.where(self.cool, mem.box > torch.where((ai == 20) & (f < 3900) & (st == DOWN) & ~(left_door | right_door | front | side), 40.0, 16.0), ((mem.box >= 95.0) & ((left > 0) | (soon <= 10))) | (mem.box >= 99.5))
         # (a call that nobody muted makes both of them loud enough for Music Man: 20 % of the nights at AI 76, in the long lock at the end)
         # The office may be warm at the end: once the box needs no more music, only what would go above 90 degrees is cooled
         rest = (NIGHT_FRAMES - f) / 60.0
@@ -671,7 +677,7 @@ class WindowTeacher:
         self.heat = torch.where(asks & spare, 40, torch.where(spare, (self.heat - 1).clamp(min=0), 0))
         tool = torch.where(torch.where(sight, (self.heat > 0) & ~pays, asks), TOOL_HEATER, tool)
         # The heater takes Pigpatch, Mr. Hippo, Nedd Bear and Orville back to the top of the ducts before Plushtrap has to be watched
-        warms = low & (ai == 20) & mem.seen_xor & ~self.fled & (f - mem.xor_frame > 640) & (f < 3700) & ((st == DOWN) | (st == RISING)) & (warm < 82.0) & (mem.box > 30.0)
+        warms = low & (ai == 20) & mem.seen_xor & ~self.fled & (f - mem.xor_frame > 640) & (f < 3700) & ((st == DOWN) | (st == RISING)) & (warm < 82.0) & (mem.box > 18.0)
         warms = warms | (late_xor & ~self.fled & (f > 7930) & (f < 9000) & ((st == DOWN) | (st == RISING)) & (warm < 86.0) & (mem.box > 20.0))
         tool = torch.where(warms, TOOL_HEATER, tool)
         fan = gen & ~warms & torch.where(sight, ~shut, (n_shut <= 1) & ~(enough & (warm + rest < 88.0))) & (warm > 61.0)

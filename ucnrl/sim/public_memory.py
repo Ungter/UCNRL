@@ -635,15 +635,21 @@ class PublicMemory:
         return (self.ai <= self.LOW) & (room(u) > torch.where(half, 25, 60)) & (room(u - 1) > 1)
 
     SLOTS, SLOT_LEVELS = (4450, 7365, 10290, 13150), (41, 49)  # when the script renews the air behind 65 s, and at which levels
+    # ... and up to 40: four raises, the last one right when it lasts until 6 AM. Whenever 10 s were left it took five on three nights of ten, and Foxy, who has his chance in ten on each of them
+    # from stage 9 on, ended 6.0 % of the nights at 20 instead of 4.8 (800 pairs in the simulator)
+    LOW_SLOTS = (5300, 7900, 10500, 13112)
 
     def slots(self) -> tuple:
-        """v12: (the air is due by the plan, frames until the plan's next time; never at other levels, but for the two raises behind a late XOR at 50/20)."""
-        f, due, wait = self.frame, torch.zeros_like(self.locked), torch.full_like(self.frame, 9999)
-        for a, b in zip(self.SLOTS, (*self.SLOTS[1:], NIGHT_FRAMES)):
-            due = due | ((f >= a) & (f < b) & (self.req_frame < a - 60))
-            wait = torch.where(f < a, torch.minimum(wait, a - f), wait)
-        on = (self.ai >= self.SLOT_LEVELS[0]) & (self.ai <= self.SLOT_LEVELS[1])
+        """v12: (the air is due by the plan, frames until the plan's next time), from AI 1 to 49; behind a late XOR at 50/20 the two raises of late_xor instead."""
+        f = self.frame
         _, _, air, parks, begin = self.late_xor()
+        low = (self.ai >= 1) & (self.ai <= self.LOW) & self.used & (begin == 9999)
+        due, wait = torch.zeros_like(self.locked), torch.full_like(self.frame, 9999)
+        for plan, here in ((self.SLOTS, ~low), (self.LOW_SLOTS, low)):
+            for a, b in zip(plan, (*plan[1:], NIGHT_FRAMES)):
+                due = due | (here & (f >= a) & (f < b) & (self.req_frame < a - 60))
+                wait = torch.where(here & (f < a), torch.minimum(wait, a - f), wait)
+        on = low | ((self.ai >= self.SLOT_LEVELS[0]) & (self.ai <= self.SLOT_LEVELS[1]))
         return (due & on) | air | parks, torch.where(on, wait, torch.where(f < begin, (begin - f).clamp(max=9999), 9999))
 
     def windows(self) -> tuple:
