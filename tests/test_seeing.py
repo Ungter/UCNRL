@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import torch
 
-from ucnrl.sim.constants import NUM_ACTION_HEADS, OFF_CLICK_BONNET, OFF_CLICK_HELPY, OFF_PAY_ROCKSTAR_FREDDY, OFF_TYPE_LOL, TOTAL_ACTION_LOGITS
+from ucnrl.sim.constants import NUM_ACTION_HEADS, OFF_CLICK_BONNET, OFF_CLICK_HELPY, OFF_MUTE_PHONE, OFF_PAY_ROCKSTAR_FREDDY, OFF_TYPE_LOL, TOTAL_ACTION_LOGITS
 from ucnrl.sim.seeing import SeeingModel
 
 
@@ -118,3 +118,28 @@ def test_sights_come_late_with_gaps_and_unnoticed_things_cannot_be_clicked() -> 
     k = legal.clone()
     k[:, 20 + OFF_CLICK_HELPY] = k[:, 20 + OFF_TYPE_LOL] = True
     assert m.clicks(o, k)[:, 20 + OFF_CLICK_HELPY].all()  # a picture covers the screen: every click stays legal
+
+
+def test_without_air_the_eyes_see_nothing_and_the_ears_go_on() -> None:
+    n = 64
+    eyes = SeeingModel(n, "cpu")
+    obs = torch.zeros(n, 148)
+    obs[:, 0], obs[:, 41] = 0.5, 1.0
+    obs[:, [89, 101]] = 1.0  # Helpy sits there, a call rings
+    for _ in range(300):
+        told = eyes.step(obs)
+    assert told[:, 89].mean() > 0.8 and told[:, 101].mean() > 0.5
+    obs[:, 17] = 1.0
+    for _ in range(60):
+        told = eyes.step(obs)
+    assert not told[:, 89].any() and told[:, 101].mean() > 0.5
+    mask = torch.ones(n, 67, dtype=torch.bool)
+    assert not eyes.clicks(obs, mask)[:, 20 + OFF_MUTE_PHONE].any()
+    obs[:, 17], obs[:, 87] = 0.9, 1.0  # 20 of air left: who comes now isn't noticed
+    for _ in range(300):
+        told = eyes.step(obs)
+    assert not told[:, 87].any()
+    obs[:, 17] = 0.0
+    for _ in range(300):
+        told = eyes.step(obs)
+    assert told[:, 87].mean() > 0.8

@@ -353,6 +353,12 @@ class WindowTeacher:
         sighted = due20 | home | (late_xor & ~self.fled & (mem.xor_frame < 6700) & (f > 4990) & (f < 5400))  # (the last two raises have to get through)
         here = torch.where((ai > self.SEEN) & ~sighted, toys | see(_TB) | see(_TC), here)
         toys = torch.where(low, here, toys)
+        # From 50 on a toy must not hold up the raise without which the air won't last until the next window. At 68 both come so that the whole window at 43 s is spent behind the mask, and
+        # Toy Chica ended 58 % of the nights 20 s later, when nobody could wear it any more (21.9 -> 65.2 %). Whoever has worn it since a toy came can do without it for some 85 of the toy's
+        # 300 frames: 200 behind the mask send every one away
+        stay = ((200 - mem.toy_m) * (mem.toy_in > 0)).amax(1)  # frames until both are gone for sure
+        spares = ((mem.toy_in == 0) | (300 - mem.toy_t - torch.where(on(_MASK), 80, 60).unsqueeze(1) >= 200 - mem.toy_m)).all(1)
+        toys = toys & ~(~free & used & air & (left > 0) & (lasts < left + lock + 30) & (stay + 75 > left) & spares)
         masked = on(_MASK) | on(_MASK_ON)
 
         gone = (80 - ai).clamp(min=2)  # Golden Freddy kills in the last of so many frames of lowered screen
@@ -675,7 +681,8 @@ class WindowTeacher:
         spare = (mem.box > torch.where(low, 25.0, 55.0)) | ((self.heat > 0) & (mem.box > 12.0)) | (self.asked > 900)
         spare = spare & ~(low & (warm > 86.0) & (self.asked < 900))
         self.heat = torch.where(asks & spare, 40, torch.where(spare, (self.heat - 1).clamp(min=0), 0))
-        tool = torch.where(torch.where(sight, (self.heat > 0) & ~pays, asks), TOOL_HEATER, tool)
+        # (above 40, too: at once, with the box nearly empty, he let the puppet out at 65 to 67 before 48 s, and the air was gone at 54 s. The coins for him come meanwhile)
+        tool = torch.where((self.heat > 0) & ~pays, TOOL_HEATER, tool)
         # The heater takes Pigpatch, Mr. Hippo, Nedd Bear and Orville back to the top of the ducts before Plushtrap has to be watched
         warms = low & (ai == 20) & mem.seen_xor & ~self.fled & (f - mem.xor_frame > 640) & (f < 3700) & ((st == DOWN) | (st == RISING)) & (warm < 82.0) & (mem.box > 18.0)
         warms = warms | (late_xor & ~self.fled & (f > 7930) & (f < 9000) & ((st == DOWN) | (st == RISING)) & (warm < 86.0) & (mem.box > 20.0))

@@ -30,7 +30,8 @@ from ucnrl.sim.constants import (
     OFF_TYPE_LOL,
 )
 
-COINS, DESK, FIGURINE, PBB, NBB, DARK = 14, 41, 59, 83, 87, 106
+COINS, AIR, DESK, FIGURINE, PBB, NBB, DARK = 14, 17, 41, 59, 83, 87, 106
+AIR_SHOWN = 200.0  # below so much air (of 500, 1 every 6 frames) the picture darkens, and the observation says how far
 # The simulator has Rockstar Freddy and the crate in its observations under the raised screen as well, where they begin nine times of ten, and there the player can't be told of them: he was on 4
 # and 0 % of the loops, at the free desk on 86 and 95 (sessions 111 to 115). Every other sight begins where it can be seen
 ROCKSTAR_FREDDY, CRATE = 90, 98
@@ -69,6 +70,11 @@ class SeeingModel:
     # 112). When the others would have been told isn't known: evenly between 50 and 170 frames, the same for both
     TOYS, TOYS_LATE, TOYS_TAIL = (61, 63), 0.14, (50.0, 170.0)
 
+    # Without air the picture goes black (52 nights, sessions 111 to 115): what is on the screen is told of as always down to 60 of air, and no more at 12; where in between is drawn for
+    # every cue anew (few nights, a rough guide). That nothing new is noticed below 45 is a guess: nobody has such a recording. What the live player hears he is told of all the same
+    BLACK, DIM, NEW = 12.0, 60.0, 45.0
+    HEARD = (61, 63, 84, 88, 90, 97, 101, 109, 110)
+
     FADE_IN = 125  # frames until the night's picture is bright enough for the numbers, and frames of Phantom BB's scare over them
     SCARED = 50
 
@@ -93,6 +99,8 @@ class SeeingModel:
         self.skip = torch.zeros(n, dtype=torch.bool, device=dev)
         self.held = torch.zeros((n, NUM_ACTION_HEADS), dtype=torch.int64, device=dev)
         self.covered = torch.zeros(n, dtype=torch.bool, device=dev)
+        self.heard = torch.isin(self.slots, torch.tensor(self.HEARD, device=dev)).unsqueeze(0)
+        self.fades, self.black = torch.full((n, len(table)), self.BLACK, device=dev), torch.zeros(n, dtype=torch.bool, device=dev)
 
     @torch.no_grad()
     def step(self, obs: torch.Tensor, new_night: Optional[torch.Tensor] = None) -> torch.Tensor:
@@ -107,9 +115,12 @@ class SeeingModel:
         x = obs.index_select(1, self.slots).float()
         on = x > 0.02
         under = beneath(self.slots, obs)
-        on = on & ~(hidden(self.slots, obs) & (self.shown <= 0.0)) & ~under  # who was noticed before stays noticed in the dark, but not under the screen
+        air = ((1.0 - obs[:, AIR].float()) * AIR_SHOWN).unsqueeze(1)
+        on = on & ~((hidden(self.slots, obs) | ((air < self.NEW) & ~self.heard)) & (self.shown <= 0.0)) & ~under  # who was noticed before stays noticed in the dark, but not under the screen
         r = torch.rand((6, *x.shape), device=x.device)
         length = -torch.log(r[4].clamp(min=1e-6))  # exponential, mean 1
+        self.fades = torch.where(air >= AIR_SHOWN, self.BLACK + r[4] * (self.DIM - self.BLACK), self.fades)
+        on, self.black = on & ((air > self.fades) | self.heard), air[:, 0] < self.BLACK
         start = on & (self.age < 0.5)
         self.delay = torch.where(start, self.lo + r[0] * (self.hi - self.lo), self.delay)
         self.missed = torch.where(start, r[1] < self.p_miss, self.missed & ((r[5] >= 1.0 / self.RETRY) | (self.slots == PBB)))  # (Phantom BB's scare never is: 104 of 104)
@@ -123,7 +134,7 @@ class SeeingModel:
         off = (obs[:, COINS] - self.coins).abs() > 1e-4
         self.coins_wait = torch.where(off & (self.coins_t < 0.5), self.COINS_LATE[0] + r[0, :, 0] * (self.COINS_LATE[1] - self.COINS_LATE[0]), self.coins_wait)
         self.coins_t = torch.where(off, self.coins_t + 1.0, 0.0)
-        dark = obs[:, 0] * NIGHT_FRAMES < self.FADE_IN
+        dark = (obs[:, 0] * NIGHT_FRAMES < self.FADE_IN) | self.black
         if self.scare_col >= 0:
             dark = dark | (on[:, self.scare_col] & (self.age[:, self.scare_col] < self.SCARED))
         self.coins = torch.where((self.coins_t > self.coins_wait) & ~dark, obs[:, COINS].float(), self.coins)
@@ -163,6 +174,8 @@ class SeeingModel:
         out[:, _PARROT] = False
         if fish is not None:
             out[:, 20 + OFF_OMC_CATCH] = out[:, 20 + OFF_OMC_CATCH] | (fish & (obs[:, 10] < 0.5))
+        # (the call is heard, but his button hangs somewhere else every time)
+        out[:, 20 + OFF_MUTE_PHONE] = out[:, 20 + OFF_MUTE_PHONE] & ~self.black
         if helpy is not None:
             open_desk = ((obs[:, 41] > 0.5) | ((obs[:, 44] > 0.5) & falling)) & (obs[:, 147] * SCROLL_MAX >= HELPY_FROM) & (obs[:, 10] < 0.5)
             out[:, _HELPY] = out[:, _HELPY] | (helpy & open_desk)
