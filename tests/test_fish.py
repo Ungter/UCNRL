@@ -55,6 +55,11 @@ def test_a_catch_that_nobody_saw_starts_his_clock_anew() -> None:
     assert free[325] == 0 and free[335] > 280
 
 
+def test_from_50_on_a_sight_of_the_fish_is_false_and_his_clock_goes_on() -> None:
+    free = {f: left for f, _, left in _run(_memory(70), 290, fish=lambda f: 250 <= f < 260)}
+    assert free[249] == 51 and free[260] == 40
+
+
 def test_older_revisions_count_as_before() -> None:
     a, b = _run(_memory(45, 10), 700, hook=False), _run(_memory(20, 11), 700, hook=False)
     assert [x[2] for x in a] == [x[2] for x in b] == [300 - f % 300 for f in range(1, 701)]

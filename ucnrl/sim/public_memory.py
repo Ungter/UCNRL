@@ -347,7 +347,7 @@ class PublicMemory:
             self.box = (self.box + gain - loss).clamp(0.0, 100.0)
             lock = obs[:, _O_LOCK] > 0.5
             self.lock_left = torch.where(lock, torch.where(self.locked, self.lock_left - n, 299 + 10 * self.ai), 0).clamp(min=0)
-            here = lock | (obs[:, _O_FISH] > 0.5)  # his clock starts anew when he has come, and waits until he is gone
+            here = lock | ((obs[:, _O_FISH] > 0.5) & (self.ai < 50))  # (from 50 on he is never to be seen before the lock: such a sight is wrong, and his clock began anew with 40 frames left)  # his clock starts anew when he has come, and waits until he is gone
             left = self.free_left - n
             # v11: from AI 30 to 49 he comes on every tick, and where his fish swims follows from the time (constants.omc_fish_x). So the player knows from his own C when he
             # was caught. What the eyes say doesn't count: they are late (at 47 to 49 he stays for 4 to 14 frames), and a fish seen where there was none put the clock wrong before
