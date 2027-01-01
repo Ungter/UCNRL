@@ -28,6 +28,7 @@ HEARD = (77, 81, 105, 108)  # in hearing.py: the ears report these better
 SLOTS = [k for k in VISUAL_CUES if k in VISION_SLOTS and k not in HEARD]
 LONG = 12  # frames: a shorter sight needn't be noticed
 NEAR = 12  # frames around a sight in which a word about it is early or late, not false
+GONE = 30  # frames for which a sight has to be gone to ask how long it is still told of: Phantom BB's scare is away for a frame or two in its middle, and 30 came out for 4
 
 
 def runs(b: np.ndarray):
@@ -76,8 +77,8 @@ def count(folder: Path) -> tuple:
                 continue
             q["delay"].append(int(loop[x + hit[0]] - loop[x]))
             g = runs(~a[x + hit[0]:z])
-            if a[z - 1] and z < len(a):
-                q["tail"].append(int(np.argmin(np.append(a[z:z + 30], False))))
+            if a[z - 1] and z < len(a) and not on[z:z + GONE].any():
+                q["tail"].append(int(np.argmin(np.append(a[z:z + GONE], False))))
             q["shown"] += int(z - x - hit[0])
             q["gaps"] += len(g)
             q["gap"] += int(sum(d - c for c, d in g))
