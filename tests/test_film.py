@@ -225,8 +225,8 @@ def test_the_bots_nights_are_filmed_from_its_first_start_to_its_last_end(tmp_pat
 def test_the_unlocked_game_with_everybody_at_one_level_gets_its_own_players() -> None:
     from ucnrl.bridge.collect import BEST, BEST_ALL, best_for
 
-    assert all(best_for(r, unlocked=True) is BEST_ALL for r in (["70"], ["50", "77"], ["5"], ["1", "77"]))
-    assert best_for(["20"]) is BEST and best_for(["20"], unlocked=True) is BEST and best_for(["70", "r15@60"], unlocked=True) is BEST
+    assert all(best_for(r, unlocked=True) is BEST_ALL for r in (["70"], ["50", "77"], ["5"], ["1", "77"], ["20"]))
+    assert BEST_ALL["eyes"].endswith("fused_v1.pt") and best_for(["20"]) is BEST and best_for(["70", "r15@60"], unlocked=True) is BEST
 
 
 def test_the_bots_quiet_game_is_turned_up_without_cutting_its_screams() -> None:

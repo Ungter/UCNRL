@@ -61,8 +61,9 @@ ROOT = Path(__file__).resolve().parents[2]
 BEST = dict(ckpt=str(ROOT / "checkpoints/live/v58_100.pt"), state="senses", hear=True, eyes=str(ROOT / "checkpoints/live/eyes_v5.pt"), width=1280,
             extra=f"--hud {ROOT / 'checkpoints/perception/hud_v1/latest.pt'} --coins {ROOT / 'checkpoints/perception/coins_v1/latest.pt'}")
 # ... and in UCN Unlocked with everybody at any one level from 1 to 77: one network of 3.2 million weights, a copy of agents/windows.py, with nothing read from the game's memory
-# (won at 45, 70 and 20 on 2026-12-31, the one before it at 5, 10 and 32; in the corrected simulator 69 % over ten levels, 20 53 %, 77 50 %)
-BEST_ALL = dict(BEST, ckpt=str(ROOT / "checkpoints/live/u37_400.pt"), stochastic=False, extra=BEST["extra"] + " --no-memory")
+# (11 of 24 at 20 on 2026-12-31; in the corrected simulator 69 % over ten levels, 20 53 %, 77 50 %). One network sees everything (perception/fused.py); the older ones are still
+# named in ``extra`` because the player asks for them, but not loaded
+BEST_ALL = dict(BEST, ckpt=str(ROOT / "checkpoints/live/u37_400.pt"), stochastic=False, eyes=str(ROOT / "checkpoints/live/fused_v1.pt"), extra=BEST["extra"] + " --no-memory")
 LEVEL = ROOT / ".cache" / "level.txt"  # the highest AI level of the night that is being started
 BEFORE = ROOT / ".cache" / "game_before_bot.json"  # the game's volume and width before the bot changed them, until they are put back
 READY = "[UCN MOD] ready"  # the player prints this when it can play
@@ -347,10 +348,7 @@ def parse_roster(spec: str, seed: Optional[int] = None, unlocked: bool = False) 
 def best_for(rosters: List[str], unlocked: bool = False) -> dict:
     """The bot that is best at these rosters (arguments of ``collect``)."""
     whole = [r for r in (parse_roster(x, unlocked=unlocked) for x in rosters) if len(r) == 50 and min(r.values()) == max(r.values())]
-    levels = {min(r.values()) for r in whole}
-    if not unlocked or len(whole) < len(rosters) or levels == {20}:
-        return BEST
-    return BEST_ALL
+    return BEST_ALL if unlocked and len(whole) == len(rosters) else BEST
 
 
 def put_back() -> None:
