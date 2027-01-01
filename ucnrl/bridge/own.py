@@ -900,6 +900,7 @@ class OwnReader:
         self._panned = -1.0  # the time of the last picture whose pan was measured
         # The one network that sees everything (perception/fused.py) reads the view itself: from 450 px on it is within 2 px and sure on nine pictures of ten, behind the mask as well, where the
         # pan meter seldom is (4,400 pictures of session 111). Farther to the left it has seen little and is 10 to 40 off
+        self.over: Optional[Callable[[], bool]] = None  # says that the night is over (collect.OVER)
         self.sharp = False
         self.fixes: List[Tuple[int, str]] = []
         self.did: List[str] = []
@@ -949,7 +950,10 @@ class OwnReader:
 
     def quiet(self) -> bool:
         """Nothing is pressed any more: the clock is gone, and no ad can be the reason, so he is dead. He used to play on for up to 7.5 s, into the next night: that began with
-        raises at loop 6, 19 or 22 which nobody knew of (4 of 17 nights, sessions 101 and 102)."""
+        raises at loop 6, 19 or 22 which nobody knew of (4 of 17 nights, sessions 101 and 102). Whoever starts the nights knows it at once (``over``): dead at 38.5 s, where a flash of
+        Funtime Chica could have hidden the clock, his Enter against an ad began the next night while its levels were being set (session 114)."""
+        if self.over is not None and self.over():
+            return True
         begin, marks, seen = self.eyes.night
         now = time.perf_counter()
         loop = (now - begin) * FPS

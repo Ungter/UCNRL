@@ -65,6 +65,7 @@ BEST = dict(ckpt=str(ROOT / "checkpoints/live/v58_100.pt"), state="senses", hear
 # named in ``extra`` because the player asks for them, but not loaded
 BEST_ALL = dict(BEST, ckpt=str(ROOT / "checkpoints/live/u37_400.pt"), stochastic=False, eyes=str(ROOT / "checkpoints/live/fused_v1.pt"), extra=BEST["extra"] + " --no-memory")
 LEVEL = ROOT / ".cache" / "level.txt"  # the highest AI level of the night that is being started
+OVER = LEVEL.with_suffix(".over")  # exists from the end of a night until the next one is set up: the player keeps his hands off (own.OwnReader.quiet)
 BEFORE = ROOT / ".cache" / "game_before_bot.json"  # the game's volume and width before the bot changed them, until they are put back
 READY = "[UCN MOD] ready"  # the player prints this when it can play
 AWAY_S = 300.0  # untouched for this long = nobody is using the computer
@@ -295,6 +296,7 @@ class Driver:
                 self.set_roster(roster)
                 set_done = True
                 time.sleep(self.show_s)
+                OVER.unlink(missing_ok=True)
                 self.click(GO_MENU, settle_s=2.5, then=ASIDE)
             elif scr == "controls" and set_done:
                 self.click(GO_CONTROLS, settle_s=3.0, then=ASIDE)
@@ -388,6 +390,7 @@ def collect(nights: int, rosters: List[str], ckpt: str, out: Path, stochastic: b
             set_game_volume(find_game_pid() or 0, VOLUME)  # and back at the end
             print(f"[COLLECT] the game's volume in the mixer: {loud:.2f} -> {VOLUME} while playing", flush=True)
         drv.leave_night()
+        OVER.unlink(missing_ok=True)
         out.mkdir(parents=True, exist_ok=True)
         args = [sys.executable, "-m", "ucnrl.bridge.play_mod", "--live", "--no-preview"]
         if record:
@@ -427,6 +430,7 @@ def collect(nights: int, rosters: List[str], ckpt: str, out: Path, stochastic: b
             LEVEL.write_text(str(max(roster.values(), default=20)))
             drv.start_night(roster)
             drv.wait_night_end(player)
+            OVER.touch()
             time.sleep(1.5)
     except Stopped as e:
         print(f"[COLLECT] stopped: {e}", flush=True)
@@ -438,6 +442,7 @@ def collect(nights: int, rosters: List[str], ckpt: str, out: Path, stochastic: b
         if had:
             drv.resize(had)
         BEFORE.unlink(missing_ok=True)
+        OVER.unlink(missing_ok=True)
         stop.set()
         if rec.is_alive():
             rec.join(timeout=60.0)

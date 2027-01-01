@@ -540,6 +540,8 @@ def main() -> None:
 
         own = own_module.OwnReader(senses, args.level, lambda: ctrl.content_rect)
         own.sharp = is_fused(args.eyes)
+        if args.level_file:
+            own.over = Path(args.level_file).with_suffix(".over").exists
         controller.TAP, controller.STEADY, controller.QUIET = own.sent, own.steady, own.quiet
         if args.own_shadow:
             shadow, own = own_module.Shadow(own), None
@@ -817,7 +819,7 @@ def main() -> None:
             vis = worker.out if (worker is not None and perc is not None) else None
             cursed = False
             if own is not None and st.in_night:
-                cursed, covers = curse.update(snap.loop, st.on_cams and st.cam_id == 4, float(mem.foxy_p[0]), int(mem.ai[0]))
+                cursed, covers = curse.update(snap.loop, st.on_cams and st.cam_id == 4, float(mem.foxy_p[0]), int(mem.ai[0]), bool(ears.now[34] > 0.5) if ears is not None else None)
                 if covers and st.mon_ready_up:
                     st.static_a = -100
             if all_cues and st.in_night:
