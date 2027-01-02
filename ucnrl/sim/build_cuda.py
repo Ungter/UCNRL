@@ -73,15 +73,17 @@ def ensure_built(force: bool = False, arch: Optional[str] = None) -> Path:
         if nvcc is None:
             raise RuntimeError("nvcc was not found: install the CUDA toolkit")
         bat = tmp_dir / f"build_ucn_cuda_{os.getpid()}.bat"
+        # Run in the project folder and with paths from there: nvcc fails when the one of its temporary files has a space in it
+        here = lambda p: p.relative_to(ROOT)  # noqa: E731
         bat.write_text(
             "@echo off\r\n"
             f'call "{vcvars}"\r\n'
-            f"set TEMP={tmp_dir}\r\n"
-            f"set TMP={tmp_dir}\r\n"
-            f'"{nvcc}" -O3 -arch={arch} --use_fast_math -shared -o "{part}" "{CU_SRC}"\r\n',
+            f"set TEMP={here(tmp_dir)}\r\n"
+            f"set TMP={here(tmp_dir)}\r\n"
+            f'"{nvcc}" -O3 -arch={arch} --use_fast_math -shared -o "{here(part)}" "{here(CU_SRC)}"\r\n',
             encoding="utf-8",
         )
-        res = subprocess.run(["cmd", "/c", str(bat)], capture_output=True, text=True)
+        res = subprocess.run(["cmd", "/c", str(here(bat))], capture_output=True, text=True, cwd=ROOT)
         if res.returncode != 0:
             raise RuntimeError(f"nvcc build failed (rc={res.returncode}):\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}")
         for side in (".lib", ".exp"):  # MSVC import-library leftovers
