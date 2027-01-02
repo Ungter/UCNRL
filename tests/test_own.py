@@ -328,6 +328,26 @@ def test_the_first_s_behind_a_lock_waits_one_loop(monkeypatch) -> None:
         assert (now[0] - was > 0.016) == waits, (key, reads - free)
 
 
+def test_no_raise_comes_up_on_a_half_second(monkeypatch) -> None:
+    eyes, now = _Eyes(), [500.0]
+    monkeypatch.setattr(own.time, "perf_counter", lambda: now[0])
+    monkeypatch.setattr(own.time, "sleep", lambda s: now.__setitem__(0, now[0] + s))
+
+    def read(ai: int, reads: int, screen: int = own.DOWN, flip: int = 0, key: str = "S") -> int:
+        """-> the loop in which the game reads a key that was to go out for the loop ``reads``."""
+        r = OwnReader(eyes, ai, lambda: (0, 0, 1280, 720))
+        r.body.screen, r.body.flip, r.body.loop = screen, flip, reads - 1
+        now[0] = 400.0 + (reads - 1 + 0.5 - own.READS) / 60.0
+        eyes.night = (400.0, 90, now[0])
+        r.steady(key)
+        return int((now[0] - 400.0) * 60.0 + own.READS + 1e-6) + 1
+
+    assert read(55, 1278) == 1279 and read(55, 1277) == 1277 and read(55, 1279) == 1279  # up at 1291: loops are counted from 1, so that is the half second
+    assert read(77, 1548, own.FALLING, 1) == 1549 and read(77, 1548, own.FALLING, 5) == 1548 and read(77, 1548, own.UP) == 1548
+    assert read(65, 4997) == 4999  # first the lock, then the half second
+    assert read(20, 1278) == 1278 and read(55, 1278, key="A") == 1278 and read(55, 198) == 198
+
+
 def test_whoever_hears_bonnet_knows_where_to_click_him() -> None:
     from ucnrl.bridge.cues import memory_targets
 

@@ -57,6 +57,7 @@ FADED_IN = 52  # the view turns from the loop behind this one on (#24-#25): 61 o
 DIM_AIR, BLACK_AIR = 20.0, 12.0
 # When the game reads its inputs for loop L, against L / 60 s after the night began: 0.15 to 0.35 loops earlier (13 recorded nights)
 READS = 0.30
+RISES = 13  # loops from the one that reads an S to the first one with the screen up
 POINTS = 0.20  # ... and where the pointer is (Nightmarionne's 38,000 recorded hits)
 PAN_MARGIN = 0.04  # perception/pan.py: from here on nine measurements of ten are right to 6 px
 PAN_LOOSE = 0.02  # ... and from here on enough of them for a second's worth to be weighed against each other
@@ -960,7 +961,16 @@ class OwnReader:
         # On half of the nights Old Man Consequences' lock ends one loop before its time (his timer goes by the milliseconds). An S for that very loop was taken
         # by the game and not by the reckoning, which then knew nothing of the raise: one loop later it counts for both
         b, reads = self.body, int(math.floor((time.perf_counter() - t0) * FPS + READS)) + 1
-        if key == "S" and b.screen == DOWN and b.locked(reads - 1) and not b.locked(reads):
+        if key != "S":
+            return
+        if b.screen == DOWN and b.locked(reads - 1) and not b.locked(reads):
+            time.sleep(1.0 / FPS)
+            reads += 1
+        # Toy Freddy, Chica at the door and Lefty kill on a half second, Withered Bonnie and others on ticks that fall on one, whoever has the screen up in that very loop. It is up 13 loops
+        # behind the S (858 of 858 recorded raises), so this one waits for the next loop. The network means to miss them, but here an S counts one loop later than it can count on, and the wait
+        # above made it worse: at 65 it put every night's raise at 83 s on one (6 of 6 nights). 9 of 858 raises came up so, and 3 of the 9 were the death (sessions 115 to 121)
+        down = b.screen == DOWN or (b.screen == FALLING and b.flip <= reads - b.loop)
+        if down and b.ai > 40 and reads > 600 and (reads + RISES - 1) % 30 == 0 and not b.locked(reads):
             time.sleep(1.0 / FPS)
 
     # ---- the clock -------------------------------------------------------------------------------------------------------------------------------
