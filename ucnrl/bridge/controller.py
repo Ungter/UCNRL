@@ -604,13 +604,14 @@ class SmoothSendInputController:
                 tap(key)
                 setattr(self, field, want)
                 lock = (DOOR_CLOSE_FRAMES if want else DOOR_OPEN_FRAMES)[head] if head < 4 else 1
-                self._key_ready[field] = now + (lock + LOCK_MARGIN_FRAMES) / FPS
+                self._key_ready[field] = time.perf_counter() + (lock + LOCK_MARGIN_FRAMES) / FPS  # (from when it went out, not from when it was chosen: see the tools)
                 notes.append(f"{label}={'1' if want else '0'}")
         want_tool = int(act[5])
         if want_tool != self.tool and now >= self._key_ready.get("tool", 0.0):
             tap("X" if want_tool == 0 else str(want_tool))
             self.tool = want_tool
-            self._key_ready["tool"] = now + (TOOL_KEY_COOLDOWN + LOCK_MARGIN_FRAMES) / FPS
+            # A stall of 20 loops between choice and press, once in 14,500 presses: the next tool came 3 loops behind it, the game ignored that, and the music box ran out (session 125)
+            self._key_ready["tool"] = time.perf_counter() + (TOOL_KEY_COOLDOWN + LOCK_MARGIN_FRAMES) / FPS
             notes.append(f"TOOL={want_tool}")
         return notes
 

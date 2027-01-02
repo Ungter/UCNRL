@@ -192,6 +192,31 @@ def test_keys_the_game_would_ignore_are_held_back(monkeypatch) -> None:
     assert sent[-1] == "F"
 
 
+def test_the_next_tool_waits_from_when_the_last_one_went_out(monkeypatch) -> None:
+    """A stall of 20 loops between choice and press: the game would have ignored the next one (session 125)."""
+    from ucnrl.bridge import controller as C
+
+    now = [100.0]
+    monkeypatch.setattr(C.time, "perf_counter", lambda: now[0])
+    ctrl = C.SmoothSendInputController({"SAFE_REST": (560, 340)}, (0, 0, 1280, 720), dry_run=True)
+    sent = []
+
+    def stalled(key):
+        now[0] += 21 / 60
+        sent.append(key)
+
+    gen, box = [0] * 5 + [1] + [0] * 4, [0] * 5 + [5] + [0] * 4
+    fan = ctrl.fan
+    gen[4] = box[4] = int(fan)
+    ctrl._apply_key_toggles(gen, stalled)
+    now[0] += 3 / 60
+    ctrl._apply_key_toggles(box, sent.append)
+    assert sent == ["1"] and ctrl.tool == 1
+    now[0] += (C.TOOL_KEY_COOLDOWN + C.LOCK_MARGIN_FRAMES) / 60
+    ctrl._apply_key_toggles(box, sent.append)
+    assert sent == ["1", "5"] and ctrl.tool == 5
+
+
 def test_the_pointer_waits_above_the_mask_bar_until_nightmarionne_shows_up_there(monkeypatch) -> None:
     from ucnrl.bridge import controller as C
 
