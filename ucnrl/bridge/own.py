@@ -16,6 +16,7 @@ from typing import Callable, Deque, Dict, List, Optional, Tuple
 import numpy as np
 
 from ucnrl.bridge.coords import GAME_TO_BASE, on_nightmarionne
+from ucnrl.bridge.phone import PhoneButton
 from ucnrl.bridge.ucn_memory import SPRITE_VISIBLE, ActiveObj, UCNSnapshot
 from ucnrl.sim.constants import (
     FTC_BLIND_FRAMES,
@@ -279,6 +280,7 @@ class Body:
         self.hooks: Deque[int] = collections.deque(maxlen=12)  # loops in which C was pressed
         self.wrong: Dict[str, int] = {}  # pictures in a row that contradict something
         self.him = Whereabouts()
+        self.phone = PhoneButton()
         self.there: Tuple[str, ...] = ()  # who can be clicked in the office, as the eyes and ears have it
         self.done: Dict[str, int] = {}  # loop in which one of them was
         self.was_at = (640.0, 360.0)  # the pointer in the last loop, in a 1280x720 picture
@@ -442,6 +444,7 @@ class Body:
     def click(self) -> Optional[str]:
         """The left button where the pointer is -> what it did, if that is something of the player's own."""
         hx, hy = HELPY[self.office]
+        self.phone.click(self.loop, self.x, self.y)
         if not self.was_up and not self.dark and self.helpy and abs(self.x - (hx - self.pan)) <= 57 and abs(self.y - (hy - 3)) <= 75:
             self.helpy, self.coins = False, self.coins + 1  # #171
             return "helpy"
@@ -506,6 +509,7 @@ class Body:
         """The next game loop with the inputs it reads: ("key", name, down), ("move", x, y), ("click",)."""
         self.loop += 1
         self._omc()
+        self.phone.step(self.loop)
         did = []
         # animations that end now count before the keys (#32-#54, #104, #107, #610, #613)
         for d in self.doors.values():
@@ -938,6 +942,7 @@ class OwnReader:
         self.sharp = False
         self.fixes: List[Tuple[int, str]] = []
         self.did: List[str] = []
+        self._spot, self._button = None, 0  # where the eyes saw the MUTE CALL button last, and in how many steps in a row
         self._raw, self._odd = -1, 0  # coins as the picture has them; since which loop it says so
         self._read, self._paid = 0, -99  # coins as last read; loop of the last click that changed them
 
@@ -969,8 +974,11 @@ class OwnReader:
         # Toy Freddy, Chica at the door and Lefty kill on a half second, Withered Bonnie and others on ticks that fall on one, whoever has the screen up in that very loop. It is up 13 loops
         # behind the S (858 of 858 recorded raises), so this one waits for the next loop. The network means to miss them, but here an S counts one loop later than it can count on, and the wait
         # above made it worse: at 65 it put every night's raise at 83 s on one (6 of 6 nights). 9 of 858 raises came up so, and 3 of the 9 were the death (sessions 115 to 121)
+        # But not when Golden Freddy may be on the desk and the wait would take the S past his last loop: he comes with the raise and kills in the last of 80 - AI loops of lowered screen. At 77
+        # that is the third one, every S goes out for the second, and the wait killed twice (25.3 and 27.2 s, session 123)
+        lies = reads - (b.lowered_at + RISES)  # loops since the screen came down
         down = b.screen == DOWN or (b.screen == FALLING and b.flip <= reads - b.loop)
-        if down and b.ai > 40 and reads > 600 and (reads + RISES - 1) % 30 == 0 and not b.locked(reads):
+        if down and b.ai > 40 and reads > 600 and (reads + RISES - 1) % 30 == 0 and not b.locked(reads) and not 77 - b.ai <= lies + 1 <= 80 - b.ai:
             time.sleep(1.0 / FPS)
 
     # ---- the clock -------------------------------------------------------------------------------------------------------------------------------
@@ -1084,6 +1092,13 @@ class OwnReader:
         ``helpy``: he is known to sit there; ``ghost``: loops left of Phantom Freddy's scare; ``box``: the music box as counted. -> the reading with that."""
         there = [name for name, on in (("helpy", helpy or seen[89] > 0.5), ("baby", seen[99] > 0.5), ("freddy", seen[90] > 0.5),
                                        ("call", seen[101] > 0.5), ("nbb", seen[87] > 0.5), ("bonnet", heard[108] > 0.5 or seen[108] > 0.5)) if on]  # (Bonnet: seen though nobody heard him, perception/bonnet.py)
+        if "call" in there:
+            self.body.phone.rings(self.body.loop, self.body.ai)
+            if self.eyes.button is not None:
+                self._button = self._button + 1 if self._spot is not None and max(abs(p - q) for p, q in zip(self._spot, self.eyes.button)) < 20 else 0
+                if self._button == 3:  # (the same place in some pictures: a flash can look like it in one)
+                    self.body.phone.seen(*self.eyes.button)
+            self._spot = self.eyes.button
         # Funtime Chica comes on the 35 s ticks (from AI 30 on every time) and her flash covers the screen for FTC_BLIND_FRAMES; she herself stays for 200-500 loops,
         # and that was taken for the flash: blind for 14 % of every night, calls that rang behind it were never muted (2026-12-27)
         self.ghost, self.box = ghost > 20, box
@@ -1149,7 +1164,7 @@ class OwnReader:
                 self._look()
             b = self.body
             stands = b.raised_at > 0 and not b.laid if b.ai > 40 else "nbb" in self.there
-            s = b.snapshot(t, self.power, self.box, self.others, self.face, stands, self.ghost, self.flash, self.there, self.eyes.button if "call" in self.there else None)
+            s = b.snapshot(t, self.power, self.box, self.others, self.face, stands, self.ghost, self.flash, self.there, (self.eyes.button or b.phone.at()) if "call" in self.there else None)
         s.read_ms = (time.perf_counter() - t) * 1000.0
         return s
 

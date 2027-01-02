@@ -345,6 +345,18 @@ def test_no_raise_comes_up_on_a_half_second(monkeypatch) -> None:
     assert read(55, 1278) == 1279 and read(55, 1277) == 1277 and read(55, 1279) == 1279  # up at 1291: loops are counted from 1, so that is the half second
     assert read(77, 1548, own.FALLING, 1) == 1549 and read(77, 1548, own.FALLING, 5) == 1548 and read(77, 1548, own.UP) == 1548
     assert read(65, 4997) == 4999  # first the lock, then the half second
+
+    def behind(ai: int, lies: int) -> int:
+        """-> how long an S for a half second waits when the screen has been down for so many loops: Golden Freddy may be there."""
+        r, reads = OwnReader(eyes, ai, lambda: (0, 0, 1280, 720)), 1518 if ai == 77 else 1278
+        r.body.loop, r.body.lowered_at = reads - 1, reads - lies - own.RISES
+        now[0] = 400.0 + (reads - 1 + 0.5 - own.READS) / 60.0
+        eyes.night = (400.0, 90, now[0])
+        r.steady("S")
+        return int((now[0] - 400.0) * 60.0 + own.READS + 1e-6) + 1 - reads
+
+    assert behind(77, 1) == 0 and behind(77, 4) == 1  # the third loop is his (25.3 and 27.2 s at 77, session 123)
+    assert behind(55, 1) == behind(55, 20) == 1 and behind(55, 23) == 0 and behind(55, 26) == 1
     assert read(20, 1278) == 1278 and read(55, 1278, key="A") == 1278 and read(55, 198) == 198
 
 
