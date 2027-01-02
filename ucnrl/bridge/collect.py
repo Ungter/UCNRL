@@ -61,7 +61,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BEST = dict(ckpt=str(ROOT / "checkpoints/live/v58_100.pt"), state="senses", hear=True, eyes=str(ROOT / "checkpoints/live/eyes_v5.pt"), width=1280,
             extra=["--hud", str(ROOT / "checkpoints/perception/hud_v1/latest.pt"), "--coins", str(ROOT / "checkpoints/perception/coins_v1/latest.pt")])
 # ... and in UCN Unlocked with everybody at any one level from 1 to 77: one network of 3.2 million weights, a copy of agents/windows.py, with nothing read from the game's memory
-# (26 of 58 over all levels until 2027-01-02, 5 of 7 at 20, 17 of 32 from 50 to 70, 2 of 16 at 77; in the simulator 76 % over ten levels, 20 70 %, 77 54 %). One network sees everything (perception/fused.py); the older ones are still
+# (28 of 68 over all levels until 2027-01-02, 5 of 7 at 20, 17 of 32 from 50 to 70, 4 of 26 at 77; in the simulator 76 % over ten levels, 20 70 %, 77 54 %). One network sees everything (perception/fused.py); the older ones are still
 # named in ``extra`` because the player asks for them, but not loaded
 BEST_ALL = dict(BEST, ckpt=str(ROOT / "checkpoints/live/u44.pt"), stochastic=False, eyes=str(ROOT / "checkpoints/live/fused_v1.pt"), extra=BEST["extra"] + ["--no-memory"])
 LEVEL = ROOT / ".cache" / "level.txt"  # the highest AI level of the night that is being started
