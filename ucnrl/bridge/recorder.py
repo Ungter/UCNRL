@@ -1,7 +1,7 @@
 """Record live UCN nights for training a vision / audio network: video, the game's own sound, game memory and inputs.
 
     python -m ucnrl.bridge.recorder                      record every night until Ctrl+C (whoever plays)
-    python -m ucnrl.bridge.recorder --nights 5 --out F:/UCNRL/recordings/test
+    python -m ucnrl.bridge.recorder --nights 5 --out recordings/test
 
 Runs next to the player (``play_mod``, ``collect`` or a person) and never sends input. One folder per night:
 
@@ -34,9 +34,10 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from ucnrl.bridge.ucn_memory import ActiveObj, UCNMemoryReader, UCNSnapshot, find_game_pid, raise_priority
+from ucnrl.paths import ROOT
 
 SCHEMA = 1
-DEFAULT_OUT = Path("F:/UCNRL/recordings")
+DEFAULT_OUT = ROOT / "recordings"
 FULL_EVERY = 600       # loops between complete state records, so a damaged stretch costs at most ten seconds
 SETTLE_S = 0.004       # after the loop counter moves, let the game finish its step before reading the objects
 MIN_FREE_GB = 10.0

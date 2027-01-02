@@ -14,18 +14,23 @@ CU_SRC = Path(__file__).resolve().parent / "cuda_sim.cu"
 OUT_DIR = ROOT / ".cache" / "native"
 DLL_PATH = OUT_DIR / ("ucn_cuda.dll" if os.name == "nt" else "ucn_cuda.so")
 
-VCVARS_CANDIDATES = [
-    r"C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat",
-    r"C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat",
-    r"C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat",
-    r"C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat",
-]
 
-NVCC_CANDIDATES = [
-    r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8\bin\nvcc.exe",
-    r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.6\bin\nvcc.exe",
-    r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.4\bin\nvcc.exe",
-]
+def _vcvars() -> Optional[Path]:
+    """Visual Studio's vcvars64.bat, wherever it is installed: 2019 or 2022 if there is one, because nvcc can refuse a newer compiler."""
+    where = Path(os.environ.get("ProgramFiles(x86)", "")) / "Microsoft Visual Studio" / "Installer" / "vswhere.exe"
+    for which in (["-version", "[16.0,18.0)"], []) if where.exists() else ():
+        found = subprocess.run([str(where), "-latest", "-products", "*", *which, "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"],
+                               capture_output=True, text=True).stdout.split("\n")[0].strip()
+        bat = Path(found) / "VC" / "Auxiliary" / "Build" / "vcvars64.bat"
+        if found and bat.exists():
+            return bat
+    return None
+
+
+def _nvcc() -> Optional[str]:
+    """The CUDA toolkit's compiler: of the toolkit that CUDA_PATH names, or the one on the PATH."""
+    named = Path(os.environ.get("CUDA_PATH", "")) / "bin" / "nvcc.exe"
+    return str(named) if "CUDA_PATH" in os.environ and named.exists() else shutil.which("nvcc")
 
 
 def _default_arch() -> str:
@@ -62,10 +67,11 @@ def ensure_built(force: bool = False, arch: Optional[str] = None) -> Path:
         if res.returncode != 0:
             raise RuntimeError(f"nvcc build failed (rc={res.returncode}):\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}")
     else:
-        vcvars = next((p for p in VCVARS_CANDIDATES if os.path.exists(p)), None)
-        nvcc = next((p for p in NVCC_CANDIDATES if os.path.exists(p)), "nvcc")
+        vcvars, nvcc = _vcvars(), _nvcc()
         if vcvars is None:
-            raise RuntimeError("Could not locate Visual Studio 2022 vcvars64.bat")
+            raise RuntimeError("Visual Studio's C++ tools were not found (install the workload \"Desktop development with C++\")")
+        if nvcc is None:
+            raise RuntimeError("nvcc was not found: install the CUDA toolkit")
         bat = tmp_dir / f"build_ucn_cuda_{os.getpid()}.bat"
         bat.write_text(
             "@echo off\r\n"

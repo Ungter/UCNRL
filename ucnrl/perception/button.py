@@ -18,8 +18,10 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from ucnrl.paths import ROOT
+
 SIZE, STRIDE = (640, 360), 4  # of the picture; the map of the answers is so many times smaller
-DATA = Path("F:/UCNRL/recordings/button")
+DATA = ROOT / "recordings" / "button"
 
 
 class ButtonNet(nn.Module):
@@ -119,7 +121,7 @@ def train(a) -> None:
     def target(y):
         cx, cy = y[:, 0] / (2 * STRIDE) - 0.5, y[:, 1] / (2 * STRIDE) - 0.5
         return torch.exp(-((gx - cx[:, None, None]) ** 2 / 3.0 + (gy - cy[:, None, None]) ** 2 / 1.5)) * y[:, 2, None, None]
-    out = Path("checkpoints/perception") / a.name
+    out = ROOT / "checkpoints" / "perception" / a.name
     out.mkdir(parents=True, exist_ok=True)
     for ep in range(a.epochs):
         net.train()

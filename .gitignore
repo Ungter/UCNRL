@@ -1,4 +1,4 @@
-# Virtual environments & local caches (kept on F: drive)
+# Virtual environments & local caches
 .venv/
 .cache/
 __pycache__/

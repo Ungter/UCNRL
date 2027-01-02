@@ -12,6 +12,8 @@ import sys
 import time
 from pathlib import Path
 
+from ucnrl.paths import ROOT
+
 STALL_S = 420.0  # ten updates and a test take about two minutes, four on a busy machine
 
 
@@ -41,7 +43,7 @@ def size(path: Path) -> int:
 
 def main(args: list) -> int:
     opt = lambda k, d: args[args.index(k) + 1] if k in args else d  # noqa: E731
-    root, name = Path(opt("--out-dir", "F:/UCNRL")), opt("--run-name", "")
+    root, name = Path(opt("--out-dir", ROOT)), opt("--run-name", "")
     if not name:
         raise SystemExit("--run-name is needed")
     log, latest = root / "runs" / f"{name}.log", root / "checkpoints" / name / "latest.pt"

@@ -1,6 +1,6 @@
 """Turn recorded nights into training examples: pictures with visible-cue labels, sound with audible-cue labels.
 
-    python -m ucnrl.perception.data recordings/session* --out F:/UCNRL/recordings/shards
+    python -m ucnrl.perception.data recordings/session* --out recordings/shards
 
 One folder per night: ``frames.bin`` (JPEG pictures, 640x360), ``vision.npz`` (offsets, labels, state) and ``audio.npz``
 (log-mel sound at 100 steps a second, labels). A night is either training or validation as a whole (``is_val``), never both:
@@ -20,6 +20,7 @@ import numpy as np
 from ucnrl.bridge.cues import AUDIO_CUES, VISUAL_CUES, memory_cues
 from ucnrl.bridge.recording import Night, picture_lags
 from ucnrl.bridge.ucn_state import build_obs, decode_state
+from ucnrl.paths import ROOT
 
 SHARD_VERSION = 6  # 3: the screen's movement from the game, nothing on the desk is labelled during it; 4: the Toys only on screen; 5: only coins in the picture, the office pan while a camera is up; 6: nothing is seen behind Funtime Chica's flash
 FRAME_W, FRAME_H = 640, 360
@@ -148,7 +149,7 @@ def find_nights(patterns: List[str], any_colours: bool = False) -> List[Path]:
 def main() -> None:
     p = argparse.ArgumentParser(description="Recorded nights -> training shards")
     p.add_argument("nights", nargs="+", help="night folders, or sessions holding them (globs work)")
-    p.add_argument("--out", type=str, default="F:/UCNRL/recordings/shards")
+    p.add_argument("--out", type=str, default=str(ROOT / "recordings" / "shards"))
     p.add_argument("--force", action="store_true")
     p.add_argument("--min-seconds", type=float, default=5.0)
     p.add_argument("--workers", type=int, default=4)

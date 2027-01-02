@@ -21,11 +21,13 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from ucnrl.paths import ROOT
+
 BARS = (14, 634, 150, 706)  # left, top, right, bottom in a 1280x720 picture: the usage and noise bars
 VIEW = (256, 144)
 PAN_BINS, PAN_STEP = 30, 20.0  # 0..580 game px
 OUT = {"usage": 7, "noise": 7, "pan": PAN_BINS, "screen": 4, "mask": 2, "warn": 2, "face": 5, "covered": 2}
-DATA = Path("F:/UCNRL/recordings/body")
+DATA = ROOT / "recordings" / "body"
 
 
 def bars(img: np.ndarray) -> np.ndarray:
@@ -192,7 +194,7 @@ def train(a) -> None:
     opt = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=0.02)
     steps = a.epochs * (len(Bt) // a.batch)
     plan = torch.optim.lr_scheduler.OneCycleLR(opt, 2e-3, total_steps=steps, pct_start=0.1)
-    out = Path("checkpoints/perception") / a.name
+    out = ROOT / "checkpoints" / "perception" / a.name
     out.mkdir(parents=True, exist_ok=True)
     for ep in range(a.epochs):
         t0, tot = time.time(), 0.0

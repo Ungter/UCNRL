@@ -6,7 +6,7 @@ smooth curved interpolated mouse cursor + trail, and live event feed in real tim
 
 Usage:
     python -m ucnrl.viz.live_viewer
-    python -m ucnrl.viz.live_viewer --mode 50/20 --ckpt F:/UCNRL/checkpoints/ucn_60hz_50_20_to_70_v4/stage_S9_50x20_PURE.pt
+    python -m ucnrl.viz.live_viewer --mode 50/20 --ckpt checkpoints/NAME/best.pt
     python -m ucnrl.viz.live_viewer --mode 50/40 --speed 1.0 --seed 99999
 """
 
@@ -23,6 +23,7 @@ from typing import Dict, List, Optional, Tuple
 import torch
 
 from ucnrl.agents.policy import AsymmetricRecurrentActorCritic, adapt_input_dims
+from ucnrl.paths import ROOT
 from ucnrl.sim.constants import (
     CHAR_CIRCUS_BABY,
     CHAR_FREDDY,
@@ -158,7 +159,7 @@ NM_ZONES: Dict[int, Tuple[float, float, float, float]] = {
 }
 
 
-def discover_checkpoints(root: str = "F:/UCNRL/checkpoints") -> List[str]:
+def discover_checkpoints(root: str = (ROOT / "checkpoints").as_posix()) -> List[str]:
     preferred = [
         f"{root}/ucn_60hz_50_20_to_70_v4/stage_S11_50x40.pt",
         f"{root}/ucn_60hz_50_20_to_70_v4/stage_S10_50x30.pt",
@@ -177,7 +178,7 @@ def discover_checkpoints(root: str = "F:/UCNRL/checkpoints") -> List[str]:
             norm = str(Path(p)).replace("\\", "/")
             found.append(norm)
             seen.add(norm.lower())
-    for p in sorted(glob.glob(f"{root}/**/*.pt", recursive=True)):
+    for p in sorted(glob.glob(f"{glob.escape(root)}/**/*.pt", recursive=True)):
         norm = str(Path(p)).replace("\\", "/")
         if norm.lower() not in seen:
             found.append(norm)

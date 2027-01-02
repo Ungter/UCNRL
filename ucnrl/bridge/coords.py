@@ -9,24 +9,27 @@ from typing import Dict, Tuple
 
 import numpy as np
 
+from ucnrl.paths import ROOT
+
 BASE_W = 1280
 BASE_H = 720
 GAME_TO_BASE = BASE_W / 1920.0  # the game draws at 1920x1080
 OFFICE_MAX_SCROLL = 395       # Measured horizontal pan range (1675px panorama - 1280px viewport)
 ENNARD_ANCHOR_WORLD_X = 865   # Ennard+hazard template X when scroll_x == 0 (panned full left)
-DEFAULT_CALIB_PATH = Path("F:/UCNRL/bridge_calibration.json")
-ENNARD_ANCHOR_PATH = Path("F:/UCNRL/calibration_frames/ennard_anchor.png")
-CAM7_BABY_TPL_PATH = Path("F:/UCNRL/calibration_frames/cam7_baby_tpl.png")
-TF_MAP_TPL_PATH = Path("F:/UCNRL/calibration_frames/tf_map_tpl.png")
-FAZCOIN_TPL_PATH = Path("F:/UCNRL/calibration_frames/fazcoin_tpl.png")
-MUTE_CALL_TPL_PATH = Path("F:/UCNRL/calibration_frames/mute_call_tpl.png")
-SPRINGTRAP_TPL_PATH = Path("F:/UCNRL/calibration_frames/springtrap_face_tpl.png")
-DC_ICON_TPL_PATH = Path("F:/UCNRL/calibration_frames/dc_icon_tpl.png")
-SHOCK_TPL_PATH = Path("F:/UCNRL/calibration_frames/shock_tpl.png")
-PAY5_TPL_PATH = Path("F:/UCNRL/calibration_frames/pay5_tpl.png")
-GUITAR_TPL_PATH = Path("F:/UCNRL/calibration_frames/guitar_tpl.png")
-SKIP_BTN_TPL_PATH = Path("F:/UCNRL/calibration_frames/skip_btn_tpl.png")  # El Chip SKIP button (same on every ad)
-FREDDLE_TPL_PATHS = tuple(Path(f"F:/UCNRL/calibration_frames/freddle_{i}_tpl.png") for i in range(3))
+DEFAULT_CALIB_PATH = ROOT / "bridge_calibration.json"
+TEMPLATES = ROOT / "calibration_frames"
+ENNARD_ANCHOR_PATH = TEMPLATES / "ennard_anchor.png"
+CAM7_BABY_TPL_PATH = TEMPLATES / "cam7_baby_tpl.png"
+TF_MAP_TPL_PATH = TEMPLATES / "tf_map_tpl.png"
+FAZCOIN_TPL_PATH = TEMPLATES / "fazcoin_tpl.png"
+MUTE_CALL_TPL_PATH = TEMPLATES / "mute_call_tpl.png"
+SPRINGTRAP_TPL_PATH = TEMPLATES / "springtrap_face_tpl.png"
+DC_ICON_TPL_PATH = TEMPLATES / "dc_icon_tpl.png"
+SHOCK_TPL_PATH = TEMPLATES / "shock_tpl.png"
+PAY5_TPL_PATH = TEMPLATES / "pay5_tpl.png"
+GUITAR_TPL_PATH = TEMPLATES / "guitar_tpl.png"
+SKIP_BTN_TPL_PATH = TEMPLATES / "skip_btn_tpl.png"  # El Chip SKIP button (same on every ad)
+FREDDLE_TPL_PATHS = tuple(TEMPLATES / f"freddle_{i}_tpl.png" for i in range(3))
 
 # World-space (1675x720 panorama) coordinates for static office props that pan with office_scroll_x.
 # Live screen_x = world_x - office_scroll_x.
@@ -80,7 +83,7 @@ def parking_spot(spot: str, scroll_px: float, face: int = 0) -> Tuple[float, flo
 
 # Native 1280x720 Clickteam Fusion UCN screen coordinates (u, v) in pixels.
 # Calibrated directly against real Steam Ultimate Custom Night 1280x720 captures.
-# Can be fine-tuned per display/DPI via F:/UCNRL/bridge_calibration.json (`--calibrate`).
+# Can be fine-tuned per display/DPI via bridge_calibration.json in the project folder (`--calibrate`).
 DEFAULT_POINTS_1280x720: Dict[str, Tuple[int, int]] = {
     # Bottom bars (hover to toggle)
     "MON_BAR": (846, 677),           # Bottom-right gray Camera Monitor bar

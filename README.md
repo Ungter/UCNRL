@@ -48,7 +48,7 @@ own keys -> state tracker ---+
 - The CUDA simulator needs the CUDA toolkit and, on Windows, Visual Studio's compiler: `python -m ucnrl.sim.build_cuda`
 - Playing, recording and filming work on Windows only and need `pip install opencv-python scipy soundfile av dxcam comtypes psutil pywin32 torchvision`
 
-To play live you also need your own copy of the game: Steam's, or for AI above 20 *UCN Unlocked* as `unlocked/Ultimate_Custom_Night_Unlocked_v114.exe`. Some scripts and defaults still assume that the project is in `F:\UCNRL`.
+To play live you also need your own copy of the game: Steam's, or for AI above 20 *UCN Unlocked* as `unlocked/Ultimate_Custom_Night_Unlocked_v114.exe`. The `.bat` and `.ps1` files expect the Python environment in `.venv` in the project folder.
 
 ## Downloads
 

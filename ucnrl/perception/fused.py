@@ -21,13 +21,14 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from ucnrl.paths import ROOT
 from ucnrl.perception import body, closer, coins, hud
 from ucnrl.perception.data import VISION_SLOTS, is_val
 from ucnrl.perception.nets import _MEAN, _STD, EyeNet, cue_loss
 from ucnrl.perception.train import SLOT_NAMES, draw_weights, in_the_picture, pos_weights, report, summary
 from ucnrl.sim.seeing import NBB
 
-DATA = Path("F:/UCNRL/recordings/fused")
+DATA = ROOT / "recordings" / "fused"
 VERSION = 1
 N_CUES, N_BODY, N_HUD, N_COINS = len(VISION_SLOTS), sum(body.OUT.values()), sum(hud.SPLITS), len(coins.SPOTS)
 CUES, BODY, HUD, COINS, STANDS = (slice(a, b) for a, b in zip(np.cumsum([0, N_CUES, N_BODY, N_HUD, N_COINS]), np.cumsum([N_CUES, N_BODY, N_HUD, N_COINS, 1])))

@@ -18,11 +18,13 @@ import numpy as np
 import torch
 import torch.nn as nn
 
+from ucnrl.paths import ROOT
+
 # In game pixels (1920x1080, before the pan)
 SPOTS = np.array([(429, 635), (514, 810), (624, 660), (659, 770), (779, 835), (939, 875), (1594, 875), (1754, 825), (1794, 680), (1944, 835), (2069, 705)], np.float32)
 SIDE = 72  # of a patch in a 1280x720 picture; a coin is 67 wide
 EDGE = 12  # a coin whose middle is closer to the edge of the screen can't be reached
-DATA = Path("F:/UCNRL/recordings/coins")
+DATA = ROOT / "recordings" / "coins"
 
 
 def places(pan: float) -> np.ndarray:

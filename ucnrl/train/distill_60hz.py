@@ -22,6 +22,7 @@ from ucnrl.agents.policy import (
     _HEAD_SLICES,
     encode_actions_onehot,
 )
+from ucnrl.paths import ROOT
 from ucnrl.sim.constants import (
     MACT_NOOP,
     MACT_WIND_MUSIC_BOX,
@@ -108,7 +109,7 @@ def verify_teacher_at_60hz(
 
 def distill(
     teacher_ckpt: str,
-    out_dir: str = "F:/UCNRL/checkpoints/ucn_60hz_distill",
+    out_dir: str = str(ROOT / "checkpoints" / "ucn_60hz_distill"),
     num_envs: int = 256,
     seq_len: int = 384,
     num_iters: int = 240,
@@ -351,8 +352,8 @@ def distill(
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description="Distill 20Hz pure-RL UCN teacher into 60Hz smooth-mouse student")
-    p.add_argument("--teacher", type=str, default="F:/UCNRL/checkpoints/ucn_50_20_v26/best.pt")
-    p.add_argument("--out-dir", type=str, default="F:/UCNRL/checkpoints/ucn_60hz_distill")
+    p.add_argument("--teacher", type=str, default=str(ROOT / "checkpoints" / "ucn_50_20_v26" / "best.pt"))
+    p.add_argument("--out-dir", type=str, default=str(ROOT / "checkpoints" / "ucn_60hz_distill"))
     p.add_argument("--num-envs", type=int, default=256)
     p.add_argument("--seq-len", type=int, default=384)
     p.add_argument("--iters", type=int, default=240)

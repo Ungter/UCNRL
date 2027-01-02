@@ -18,10 +18,11 @@ from typing import Dict, List, Tuple
 import numpy as np
 import torch
 
+from ucnrl.paths import ROOT
 from ucnrl.perception.data import AUDIO_SLOTS, FRAME_H, FRAME_W, VISION_SLOTS, is_val
 from ucnrl.perception.nets import EarNet, EyeNet, cue_loss
 
-CKPT_DIR = Path("F:/UCNRL/checkpoints/perception")
+CKPT_DIR = ROOT / "checkpoints" / "perception"
 SLOT_NAMES: Dict[int, str] = {
     12: "noise", 13: "usage", 17: "vent dark", 18: "vent warning", 24: "mask going on", 25: "mask on", 41: "screen down",
     42: "rising", 43: "screen up", 44: "lowering", 45: "cams", 46: "vents", 47: "ducts", 59: "Foxy figurine", 60: "Foxy parts",
@@ -311,7 +312,7 @@ def print_report(rep: List[dict]) -> None:
 def main() -> None:
     p = argparse.ArgumentParser(description="Train the vision (eyes) or audio (ears) network")
     p.add_argument("what", choices=("eyes", "ears"))
-    p.add_argument("--data", default="F:/UCNRL/recordings/shards")
+    p.add_argument("--data", default=str(ROOT / "recordings" / "shards"))
     p.add_argument("--name", required=True)
     p.add_argument("--epochs", type=int, default=6)
     p.add_argument("--batch", type=int, default=0)

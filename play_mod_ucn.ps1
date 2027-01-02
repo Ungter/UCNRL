@@ -8,7 +8,7 @@ param(
     [double]$GlideMs = 40.0
 )
 
-$py = "F:\UCNRL\.venv\Scripts\python.exe"
+$py = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
 $argsList = @("-m", "ucnrl.bridge.play_mod", "--state", $State, "--glide-ms", "$GlideMs", "--capture", $Capture)
 if ($Live) { $argsList += "--live" }
 if ($ManualArm) { $argsList += "--manual-arm" }

@@ -18,10 +18,12 @@ import numpy as np
 import torch
 import torch.nn as nn
 
+from ucnrl.paths import ROOT
+
 BOXES = {"power": (20, 596), "coins": (84, 40), "temp": (1190, 662), "clock": (1190, 46)}  # left, top in a 1280x720 picture
 W, H = 88, 44
 SIZES = {"power": (101,), "coins": (100,), "temp": (121,), "clock": (5, 6, 10, 10)}  # answers; the clock digit by digit
-DATA = Path("F:/UCNRL/recordings/hud")
+DATA = ROOT / "recordings" / "hud"
 
 
 def crops(img: np.ndarray) -> np.ndarray:

@@ -19,9 +19,11 @@ import numpy as np
 import torch
 import torch.nn as nn
 
+from ucnrl.paths import ROOT
+
 W, H, TOP = 448, 352, 272  # the place in a 1280x720 picture
 AT = 838.0  # its left edge at pan 0; it moves with the pan (1920 game pixels are 1280 here)
-DATA = Path("F:/UCNRL/recordings/closer")
+DATA = ROOT / "recordings" / "closer"
 
 
 def crop(img: np.ndarray, pan: float) -> np.ndarray:

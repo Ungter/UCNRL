@@ -5,7 +5,7 @@ param(
     [double]$Speed = 1.0
 )
 
-$py = "F:\UCNRL\.venv\Scripts\python.exe"
+$py = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
 $argsList = @("-m", "ucnrl.viz.live_viewer", "--mode", $Mode, "--seed", "$Seed", "--speed", "$Speed")
 if ($Ckpt -ne "") {
     $argsList += @("--ckpt", $Ckpt)

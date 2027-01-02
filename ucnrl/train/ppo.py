@@ -2,7 +2,7 @@
 
 Runs FastCUDAUCNEnv (N=1024..2048 parallel envs on RTX 3080 Ti) + MLP+GRU Actor
 (strictly observable) + privileged MLP+GRU Critic with automatic curriculum promotion,
-death-cause attribution, held-out 1,000-night evaluation, and checkpointing on F:.
+death-cause attribution, held-out 1,000-night evaluation, and checkpointing.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from ucnrl.agents.eval import evaluate_policy
 from ucnrl.agents.policy import _HEAD_SLICES, AsymmetricRecurrentActorCritic, check_mem_version, load_weights, policy_from_state_dict
 from ucnrl.agents.windows import WindowTeacher
 from ucnrl.agents.teacher import Cam5CheckTeacher, MonitorTeacher, PolicyTeacher
+from ucnrl.paths import ROOT
 from ucnrl.sim.constants import CHAR_NAMES, FOXY_RISK, FOXY_STAY
 from ucnrl.sim.cohort_env import CohortEnv
 from ucnrl.sim.public_memory import MEM_VERSION
@@ -134,7 +135,7 @@ class PPOConfig:
     shaping_override: float = -1.0  # >=0 overrides stage shaping weight
 
     resume: str = ""
-    out_dir: str = "F:/UCNRL"
+    out_dir: str = str(ROOT)
     use_bf16: bool = True
     stop_at_eval_clear: float = 0.93  # Early-stop when held-out eval passes target!
 
@@ -962,7 +963,7 @@ def parse_args() -> PPOConfig:
     p.add_argument("--obs-dropout", type=float, default=0.0)
     p.add_argument("--action-delay", type=int, default=0)
     p.add_argument("--action-delay-max", type=int, default=-1)
-    p.add_argument("--out-dir", type=str, default="F:/UCNRL")
+    p.add_argument("--out-dir", type=str, default=str(ROOT))
     p.add_argument("--foxy-s4-penalty", type=float, default=20.0)
     p.add_argument("--bc-coef", type=float, default=0.0)
     p.add_argument("--clip-coef", type=float, default=PPOConfig.clip_coef)

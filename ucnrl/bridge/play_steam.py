@@ -12,7 +12,7 @@ Safety Controls:
 
 Calibration:
   - Pass --calibrate to save a live 1280x720 screenshot of your Steam UCN window into
-    F:/UCNRL/calibration_frames/ with coordinate grid overlays so we can verify/tune every button!
+    calibration_frames/ with coordinate grid overlays so we can verify/tune every button!
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from ucnrl.bridge.controller import SmoothSendInputController, VK_F6, VK_F7, VK_
 from ucnrl.bridge.coords import DEFAULT_CALIB_PATH, load_points
 from ucnrl.bridge.perception import SteamUCNPerception
 from ucnrl.bridge.ucn_state import GAME_TO_BASE
+from ucnrl.paths import ROOT
 from ucnrl.sim.constants import ACTION_HEAD_DIMS, FPS, MACT_RESET_VENT, NUM_ACTION_HEADS
 from ucnrl.viz.live_viewer import discover_checkpoints
 
@@ -127,7 +128,7 @@ def main() -> None:
     args = p.parse_args()
 
     if args.calibrate:
-        run_calibration_snapshot(Path("F:/UCNRL/calibration_frames"), args.window_title)
+        run_calibration_snapshot(ROOT / "calibration_frames", args.window_title)
         return
 
     ckpts = discover_checkpoints()

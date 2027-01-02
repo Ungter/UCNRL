@@ -8,7 +8,9 @@ from typing import Dict, Optional
 import cv2
 import numpy as np
 
-DEFAULT_OCR_ATLAS = Path("F:/UCNRL/calibration_frames/hud_digits.npz")
+from ucnrl.paths import ROOT
+
+DEFAULT_OCR_ATLAS = ROOT / "calibration_frames" / "hud_digits.npz"
 
 
 class ClickteamHUDOCR:

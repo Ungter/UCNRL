@@ -20,7 +20,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from ucnrl.bridge import recorder
 from ucnrl.bridge.capture import WindowInfo, find_ucn_window
@@ -59,11 +59,11 @@ VOLUME = 0.05  # of the game in Windows' mixer: what every session up to 41 was 
 ROOT = Path(__file__).resolve().parents[2]
 # The bot at its best so far, as in the win rate tests of 2026-12-25: 19 of 58 nights on 50/20 (docs/EXPERIMENT_LOG.md)
 BEST = dict(ckpt=str(ROOT / "checkpoints/live/v58_100.pt"), state="senses", hear=True, eyes=str(ROOT / "checkpoints/live/eyes_v5.pt"), width=1280,
-            extra=f"--hud {ROOT / 'checkpoints/perception/hud_v1/latest.pt'} --coins {ROOT / 'checkpoints/perception/coins_v1/latest.pt'}")
+            extra=["--hud", str(ROOT / "checkpoints/perception/hud_v1/latest.pt"), "--coins", str(ROOT / "checkpoints/perception/coins_v1/latest.pt")])
 # ... and in UCN Unlocked with everybody at any one level from 1 to 77: one network of 3.2 million weights, a copy of agents/windows.py, with nothing read from the game's memory
 # (9 of 15 over all levels on 2027-01-01, 5 of 7 at 20; in the simulator 76 % over ten levels, 20 70 %, 77 54 %). One network sees everything (perception/fused.py); the older ones are still
 # named in ``extra`` because the player asks for them, but not loaded
-BEST_ALL = dict(BEST, ckpt=str(ROOT / "checkpoints/live/u44.pt"), stochastic=False, eyes=str(ROOT / "checkpoints/live/fused_v1.pt"), extra=BEST["extra"] + " --no-memory")
+BEST_ALL = dict(BEST, ckpt=str(ROOT / "checkpoints/live/u44.pt"), stochastic=False, eyes=str(ROOT / "checkpoints/live/fused_v1.pt"), extra=BEST["extra"] + ["--no-memory"])
 LEVEL = ROOT / ".cache" / "level.txt"  # the highest AI level of the night that is being started
 OVER = LEVEL.with_suffix(".over")  # exists from the end of a night until the next one is set up: the player keeps his hands off (own.OwnReader.quiet)
 BEFORE = ROOT / ".cache" / "game_before_bot.json"  # the game's volume and width before the bot changed them, until they are put back
@@ -366,7 +366,7 @@ def put_back() -> None:
 
 
 def collect(nights: int, rosters: List[str], ckpt: str, out: Path, stochastic: bool = True, label: str = "",
-            state: str = "cues", hear: bool = False, eyes: str = "", width: int = 0, extra: str = "", minutes: float = 0.0,
+            state: str = "cues", hear: bool = False, eyes: str = "", width: int = 0, extra: Sequence[str] = (), minutes: float = 0.0,
             record: bool = True, insist: bool = False, ready: Optional[threading.Event] = None, halt: Optional[threading.Event] = None,
             unlocked: bool = False) -> List[Path]:
     """``record``: save the nights for training (``recorder``). ``insist``: somebody at the computer asked for this, so the game may be put in front of
@@ -396,7 +396,7 @@ def collect(nights: int, rosters: List[str], ckpt: str, out: Path, stochastic: b
         if record:
             args += ["--record-obs", "--record", str(out / f"player_{time.strftime('%Y%m%d_%H%M%S')}.jsonl")]
         args += ["--state", state] + (["--hear"] if hear else []) + (["--eyes", eyes] if eyes else [])
-        args += extra.split()
+        args += extra
         if "--level" not in args:  # what was set on the character screen; without game memory (--no-memory) the player has to be told
             args += ["--level", str(max(max(parse_roster(x, unlocked=unlocked).values(), default=20) for x in rosters)), "--level-file", str(LEVEL)]
         if ckpt:
@@ -473,7 +473,7 @@ def main() -> None:
     rosters = [x for x in a.ai.split(",") if x.strip()]
     for x in rosters:
         parse_roster(x, unlocked=a.unlocked)  # a typo should not surface after the game has opened
-    saved = collect(a.nights, rosters, a.ckpt, Path(a.out), stochastic=not a.greedy, label=a.label, state=a.state, hear=a.hear, eyes=a.eyes, width=a.width, extra=a.extra, minutes=a.minutes, unlocked=a.unlocked, insist=a.insist)
+    saved = collect(a.nights, rosters, a.ckpt, Path(a.out), stochastic=not a.greedy, label=a.label, state=a.state, hear=a.hear, eyes=a.eyes, width=a.width, extra=a.extra.split(), minutes=a.minutes, unlocked=a.unlocked, insist=a.insist)
     print(f"[COLLECT] {len(saved)} nights saved in {a.out}")
 
 

@@ -190,7 +190,7 @@ def test_the_averaged_weights_are_what_a_finished_run_leaves_behind(tmp_path) ->
     assert [value(x) for x in starting_weights(plain, own=False)] == [1.0, None]
 
 
-def test_ppo_smoke_run_on_gpu() -> None:
+def test_ppo_smoke_run_on_gpu(tmp_path) -> None:
     """Run 3 full GPU PPO updates on RTX 3080 Ti to verify end-to-end throughput & zero NaNs."""
     if not torch.cuda.is_available():
         return
@@ -204,7 +204,7 @@ def test_ppo_smoke_run_on_gpu() -> None:
         total_updates=3,
         eval_every=999,
         hidden_dim=64,
-        out_dir="F:/UCNRL/.cache",
+        out_dir=str(tmp_path),
     )
     ckpt = train(cfg)
     assert ckpt.exists()

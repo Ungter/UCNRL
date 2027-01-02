@@ -1,6 +1,6 @@
 """Instant F9 hotkey screenshot snapper for Steam Ultimate Custom Night.
 
-Saves raw 1280x720 16:9 PNG screenshots to F:/UCNRL/calibration_frames/ in <10ms
+Saves raw 1280x720 16:9 PNG screenshots to calibration_frames/ in <10ms
 with a short confirmation beep so you never have to Alt-Tab while capturing frames.
 
 Hotkeys:
@@ -19,6 +19,7 @@ import cv2
 
 from ucnrl.bridge.capture import Win32ScreenCapturer, find_ucn_window
 from ucnrl.bridge.controller import is_vk_pressed
+from ucnrl.paths import ROOT
 
 VK_F9 = 0x78
 VK_F10 = 0x79
@@ -26,7 +27,7 @@ VK_F10 = 0x79
 
 def main() -> None:
     p = argparse.ArgumentParser(description="Instant F9 screenshot tool for Steam Ultimate Custom Night")
-    p.add_argument("--out-dir", type=str, default="F:/UCNRL/calibration_frames", help="Output folder for PNG captures")
+    p.add_argument("--out-dir", type=str, default=str(ROOT / "calibration_frames"), help="Output folder for PNG captures")
     p.add_argument("--prefix", type=str, default="snap", help="Filename prefix")
     p.add_argument("--window-title", type=str, default="Ultimate Custom Night", help="Window title substring")
     p.add_argument("--no-beep", action="store_true", help="Disable audio beep confirmation")
