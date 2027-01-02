@@ -602,6 +602,7 @@ def main() -> None:
     look_pos = 0  # the sims' pointer place between rest (0) and the left (-) / right (+) edge, in frames of travel
     finder, warmth, warm_loop = CoinFinder(), Thermometer(), 0
     rang, mutes = False, 0  # a call is heard; steps in which its button was clicked
+    blind_call = False  # ... and the eyes don't see it
     rang_at, curse, averted, jaws, unheard, stays = -9999, Curse(), Averted(), Jaws(), Unheard(), Stays()
     paying = (-9999, 0, 10 ** 9)  # Rockstar Freddy: when he was last offered coins, how many there were, and when he had them
     box_out = 0  # looks (two a step) for which the music box, as counted, has been empty
@@ -868,7 +869,9 @@ def main() -> None:
                         if ringing and not rang:
                             mutes, rang_at = 0, snap.loop
                         rang, mutes = ringing, mutes + int(prev_act[0, 8] == K.OFF_MUTE_PHONE)
-                        if mutes > 5:
+                        # Six steps are one click. Where the eyes don't have the button it goes to the place where it must be, and there are two (bridge/phone.py)
+                        blind_call = own is not None and senses.button is None and own.body.phone.at() is not None
+                        if mutes > (11 if blind_call else 5):
                             cue[0, [101, 102]] = 0.0
                         # Phone Guy only calls on the 20 s ticks, so the eyes look for his button then, heard or not: under Phantom BB's scream the ears missed the
                         # call at 140 s on 2 of 2 nights, it rang to the end, and the heat killed (2026-12-27)
@@ -1009,6 +1012,11 @@ def main() -> None:
                     elif st.mon_ready_up and mask_np[0, M_MON + K.MACT_RESET_VENT] and acts[0, 9] != K.MACT_RESET_VENT:
                         acts[0, 9] = K.MACT_RESET_VENT
                 act_list = acts[0].tolist()
+                # The second click on a MUTE CALL button that nobody sees: the network has only ever needed one
+                if blind_call and 5 < mutes < 12 and act_list[8] == K.OFF_NOOP and mask_np[0, M_OFF + K.OFF_MUTE_PHONE]:
+                    act_list[8] = K.OFF_MUTE_PHONE
+                    acts = acts.clone()
+                    acts[0, 8] = K.OFF_MUTE_PHONE
                 # Reflex: in the sim El Chip's ad hides none of the model's inputs, so the policy learned to let it
                 # time out (it skips ~14% of ads at 50/20). In the game the ad covers the screen and its artwork
                 # fakes other cues (it made the model type L-O-L for whole ads), so the skip replaces any office action.

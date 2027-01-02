@@ -16,7 +16,7 @@ from typing import Callable, Deque, Dict, List, Optional, Tuple
 import numpy as np
 
 from ucnrl.bridge.coords import GAME_TO_BASE, on_nightmarionne
-from ucnrl.bridge.phone import PhoneButton
+from ucnrl.bridge.phone import PhoneButton, snap
 from ucnrl.bridge.ucn_memory import SPRITE_VISIBLE, ActiveObj, UCNSnapshot
 from ucnrl.sim.constants import (
     FTC_BLIND_FRAMES,
@@ -1164,7 +1164,7 @@ class OwnReader:
                 self._look()
             b = self.body
             stands = b.raised_at > 0 and not b.laid if b.ai > 40 else "nbb" in self.there
-            s = b.snapshot(t, self.power, self.box, self.others, self.face, stands, self.ghost, self.flash, self.there, (self.eyes.button or b.phone.at()) if "call" in self.there else None)
+            s = b.snapshot(t, self.power, self.box, self.others, self.face, stands, self.ghost, self.flash, self.there, None if "call" not in self.there else snap(*self.eyes.button) if self.eyes.button is not None else b.phone.at())
         s.read_ms = (time.perf_counter() - t) * 1000.0
         return s
 

@@ -31,6 +31,17 @@ def place(hidden) -> np.ndarray:
     return _AT[i] + STEPS[i] * ((s - _FAR[i]) / _LEN[i])[..., None]
 
 
+_LINE = place(np.arange(0.0, _FAR[-1] / SPEED, 0.25))  # a point every 3 px
+
+
+def snap(x: float, y: float) -> Tuple[float, float]:
+    """Where the eyes have it, moved onto its path. Under the heat and a fading flash they are right to 5 px across and 17 to 35 too high, and it is only 31 high: at 77 five of the eleven calls
+    at 140 s were clicked over its upper edge and rang on (sessions 121 to 124)."""
+    off = np.hypot(_LINE[:, 0] - x, _LINE[:, 1] - y)
+    k = int(off.argmin())
+    return tuple(_LINE[k].tolist()) if off[k] < 50.0 else (x, y)
+
+
 class PhoneButton:
     def __init__(self) -> None:
         self.stays = 300  # loops for which a call shows it: 300 - 2 x AI
@@ -71,7 +82,7 @@ class PhoneButton:
         near = np.arange(-30.0, 31.0)
         # (it passes every place twice, there and back: so first a little off, then what a click may have done, then anything up to a whole call that nobody heard)
         for by in (near, *(near + d for d in self.doubts[::-1]), np.arange(-self.stays - 30.0, self.stays + 31.0)):
-            off = np.abs(place(self.since - 1 - self.shown - by) - (x, y)).max(1)
+            off = np.abs(place(self.since - 1 - self.shown - by) - snap(x, y)).max(1)
             if off.min() < 20.0:
                 self.shown += float(by[off.argmin()])
                 self.doubts = []

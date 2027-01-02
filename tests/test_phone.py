@@ -2,7 +2,7 @@
 import numpy as np
 
 from ucnrl.bridge.own import Body
-from ucnrl.bridge.phone import CORNER, HALF, PhoneButton, place
+from ucnrl.bridge.phone import CORNER, HALF, PhoneButton, place, snap
 
 
 def test_it_runs_along_its_path_and_back() -> None:
@@ -46,6 +46,14 @@ def test_the_eyes_put_the_count_right() -> None:
     assert np.allclose(b.at(), place(real), atol=13.0)
     b.seen(5.0, 1000.0)  # nowhere near the path: a wrong sight
     assert np.allclose(b.at(), place(real), atol=13.0)
+
+
+def test_what_the_eyes_say_is_moved_onto_the_path() -> None:
+    """The flash at 140 s: right across, 17 to 35 px too high (sessions 121 to 124)."""
+    for (x, y), (dx, dy) in (((552, 749), (-4, -20)), ((576, 749), (0, -30)), ((577, 749), (-2, -34)), ((351, 747), (-2, -27)), ((1002, 753), (2, -6))):
+        u, v = snap(x + dx, y + dy)
+        assert abs(u - x) < 10 and abs(v - y) < 6
+    assert snap(700.0, 600.0) == (700.0, 600.0)  # nowhere near it
 
 
 def test_the_player_follows_his_clicks() -> None:
