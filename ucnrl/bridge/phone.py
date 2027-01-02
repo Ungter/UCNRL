@@ -47,6 +47,7 @@ class PhoneButton:
         self.stays = 300  # loops for which a call shows it: 300 - 2 x AI
         self.shown = 0.0  # loops so far in which calls have shown it
         self.since: Optional[int] = None  # the first loop of the call that shows it now
+        self.begun, self.sighted = 0.0, False  # ``shown`` when the newest call began; the eyes have had the button in it
         self.last, self.loop = -1, 0
         self.second = (-99, (0.0, 0.0))  # the loop of the last click on it, and where a second one goes: the hand clicks twice
         self.doubts: List[float] = []  # by how many loops more or less it would have been shown, had the last clicks done the opposite of what they seem to have done
@@ -68,24 +69,27 @@ class PhoneButton:
         self.stays, start = max(20, 300 - 2 * ai), (loop - 1) // EVERY * EVERY + 1
         if start > max(1, self.last) and loop - start < self.stays:
             self.since = self.last = start
+            self.begun, self.sighted = self.shown, False
 
     def at(self) -> Optional[Tuple[float, float]]:
         """Its middle in game px on the screen while a call shows it, and for a moment behind a click that may have missed it."""
         if self.since is None:
-            return self.second[1] if self.loop - self.second[0] <= 8 else None
+            return self.second[1] if self.loop - self.second[0] <= 8 and not self.sighted else None
         return tuple(place(self.since - 1 - self.shown).tolist())
 
     def seen(self, x: float, y: float) -> None:
-        """The eyes have it there: that puts the count right, if a click was taken for a hit or a call wasn't noticed."""
-        if self.since is None:
+        """The eyes have it there: that puts the count right, if a click was taken for a hit or a call wasn't noticed. Also just behind the click that ended the call: at 77 that
+        comes before the eyes are sure, the count was hardly ever put right, and by the call at 100 s it was 5 loops off (session 125)."""
+        if self.last < 0 or self.sighted or self.loop - self.last >= self.stays + 10:
             return
         near = np.arange(-30.0, 31.0)
         # (it passes every place twice, there and back: so first a little off, then what a click may have done, then anything up to a whole call that nobody heard)
         for by in (near, *(near + d for d in self.doubts[::-1]), np.arange(-self.stays - 30.0, self.stays + 31.0)):
-            off = np.abs(place(self.since - 1 - self.shown - by) - snap(x, y)).max(1)
+            off = np.abs(place(self.last - 1 - self.begun - by) - snap(x, y)).max(1)
             if off.min() < 20.0:
                 self.shown += float(by[off.argmin()])
-                self.doubts = []
+                self.begun += float(by[off.argmin()])
+                self.doubts, self.sighted = self.doubts[-1:] if self.since is None else [], True  # (the click of just now may still have missed)
                 return
 
     def click(self, loop: int, x: float, y: float) -> None:

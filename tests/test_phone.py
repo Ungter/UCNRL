@@ -48,6 +48,27 @@ def test_the_eyes_put_the_count_right() -> None:
     assert np.allclose(b.at(), place(real), atol=13.0)
 
 
+def test_a_sight_behind_the_click_still_puts_the_count_right() -> None:
+    """At 77 the click is 4 loops behind the first sight, and the eyes' pictures are as old as that."""
+    b = PhoneButton()
+    b.step(1214)
+    b.rings(1214, 77)
+    b.shown = b.begun = -5.0  # the count is off by five loops
+    b.click(1218, *b.at())
+    assert b.since is None and b.at() is not None  # nobody saw it: a second click
+    b.step(1219)
+    b.seen(*place(1200))
+    assert abs(b.shown - 17) < 1 and b.at() is None  # seen, so the first one was enough
+    b.step(2410)
+    b.rings(2410, 77)
+    assert np.allclose(b.at(), place(2400 - 17), atol=13.0)
+    b.click(2415, *b.at())
+    b.step(2800)
+    was = b.shown
+    b.seen(*place(1200))  # much later: no longer that call
+    assert b.shown == was
+
+
 def test_what_the_eyes_say_is_moved_onto_the_path() -> None:
     """The flash at 140 s: right across, 17 to 35 px too high (sessions 121 to 124)."""
     for (x, y), (dx, dy) in (((552, 749), (-4, -20)), ((576, 749), (0, -30)), ((577, 749), (-2, -34)), ((351, 747), (-2, -27)), ((1002, 753), (2, -6))):

@@ -1094,11 +1094,13 @@ class OwnReader:
                                        ("call", seen[101] > 0.5), ("nbb", seen[87] > 0.5), ("bonnet", heard[108] > 0.5 or seen[108] > 0.5)) if on]  # (Bonnet: seen though nobody heard him, perception/bonnet.py)
         if "call" in there:
             self.body.phone.rings(self.body.loop, self.body.ai)
-            if self.eyes.button is not None:
-                self._button = self._button + 1 if self._spot is not None and max(abs(p - q) for p, q in zip(self._spot, self.eyes.button)) < 20 else 0
-                if self._button == 3:  # (the same place in some pictures: a flash can look like it in one)
-                    self.body.phone.seen(*self.eyes.button)
-            self._spot = self.eyes.button
+        if self.eyes.button is None:
+            self._button = 0
+        else:
+            self._button = self._button + 1 if self._spot is not None and max(abs(p - q) for p, q in zip(self._spot, self.eyes.button)) < 20 else 0
+            if self._button >= 3:  # (the same place in some pictures: a flash can look like it in one)
+                self.body.phone.seen(*self.eyes.button)
+        self._spot = self.eyes.button
         # Funtime Chica comes on the 35 s ticks (from AI 30 on every time) and her flash covers the screen for FTC_BLIND_FRAMES; she herself stays for 200-500 loops,
         # and that was taken for the flash: blind for 14 % of every night, calls that rang behind it were never muted (2026-12-27)
         self.ghost, self.box = ghost > 20, box
